@@ -216,6 +216,7 @@ import type {
   TenantBillingAssignmentsUpdateRequest,
   TenantsCreateRequest,
   TenantsCreateResponse,
+  TenantsListRequest,
   TenantsUpdateRequest,
   TenantsUpdateResponse,
 } from '@osac/types/private';
@@ -252,6 +253,7 @@ import {
   TenantBillingAssignmentsCreateResponseSchema,
   TenantBillingAssignmentsListResponseSchema,
   TenantBillingAssignmentsUpdateResponseSchema,
+  TenantsListResponseSchema,
 } from '@osac/types/private';
 
 import { catalogItemMatchesListFilter } from './catalog-item-list-filter';
@@ -653,7 +655,11 @@ export type MockTransportOverrides = {
   ) => IdentityProvidersUpdateResponse;
   onTenantCreate?: (req: TenantsCreateRequest) => TenantsCreateResponse;
   onTenantUpdate?: (req: TenantsUpdateRequest) => TenantsUpdateResponse;
-  onTenantList?: () => never;
+  onTenantList?: (
+    req: TenantsListRequest,
+  ) =>
+    | MessageInitShape<typeof TenantsListResponseSchema>
+    | Promise<MessageInitShape<typeof TenantsListResponseSchema>>;
   onStorageBackendList?: (
     req: StorageBackendsListRequest,
   ) => MessageInitShape<typeof StorageBackendsListResponseSchema>;
@@ -1587,9 +1593,9 @@ export const createMockConnectTransport = (
       });
 
       router.service(PrivateTenants, {
-        list: () => {
+        list: (req) => {
           if (overrides.onTenantList) {
-            return overrides.onTenantList();
+            return overrides.onTenantList(req);
           }
           return {
             items: tenants,

@@ -1,29 +1,21 @@
 import {
   Alert,
   Bullseye,
-  Button,
-  Card,
-  CardBody,
-  CardTitle,
   EmptyState,
   EmptyStateBody,
-  Flex,
-  FlexItem,
-  Gallery,
-  GalleryItem,
   Spinner,
   Stack,
   StackItem,
-  Title,
 } from '@patternfly/react-core';
 
 import {
   BillingAccountState,
   BillingProviderState,
   BillingProviderStatuses,
-  type TenantBillingAssignment,
+  Tenants,
 } from '@osac/types/private';
 
+import { useListResource } from '../../api/use-resource';
 import {
   useBillingAccounts,
   useBillingProviderStatus,
@@ -31,9 +23,17 @@ import {
 } from '../../api/v1/billing';
 import { mapBillingConnectError } from '../../api/v1/billing-errors';
 import { billingProviderDisplayName } from '../../api/v1/billing-provider';
-import BillingAccountsTable from '../../components/Billing/BillingAccountsTable';
-import BillingAssignmentsTable from '../../components/Billing/BillingAssignmentsTable';
+import BillingAccountsSection from '../../components/Billing/BillingAccountsSection';
+import {
+  currentLinkedAccountIds,
+  isCurrentAssignment,
+} from '../../components/Billing/billingAssignment';
+import BillingAssignmentDialog from '../../components/Billing/BillingAssignmentDialog';
+import BillingAssignmentErrorAlert from '../../components/Billing/BillingAssignmentErrorAlert';
 import BillingErrorState from '../../components/Billing/BillingErrorState';
+import BillingLinkedTenantsSection from '../../components/Billing/BillingLinkedTenantsSection';
+import BillingSummaryCards from '../../components/Billing/BillingSummaryCards';
+import { useBillingAssignmentActions } from '../../components/Billing/useBillingAssignmentActions';
 import ListPage from '../../components/Page/ListPage';
 import UnauthorizedErrorState from '../../components/Resource/UnauthorizedErrorState';
 import { usePermissions } from '../../hooks/use-permissions';
@@ -41,9 +41,6 @@ import { useTranslation } from '../../hooks/useTranslation';
 
 const isPermissionDenied = (error: unknown) =>
   mapBillingConnectError(error).kind === 'permission_denied';
-
-const isCurrentAssignment = (assignment: TenantBillingAssignment) =>
-  !assignment.status?.effectiveToTimestamp;
 
 export const BillingPage = () => {
   const { t } = useTranslation();
@@ -54,98 +51,63 @@ export const BillingPage = () => {
     providerStatus !== undefined && providerStatus.state !== BillingProviderState.NOT_CONFIGURED;
   const accounts = useBillingAccounts({}, { enabled: billingConfigured });
   const assignments = useTenantBillingAssignments({}, { enabled: billingConfigured });
+  const tenants = useListResource(
+    Tenants,
+    {},
+    { enabled: billingConfigured, refetchInterval: false },
+  );
+  const actions = useBillingAssignmentActions({
+    refetchAccounts: accounts.refetch,
+    refetchAssignments: assignments.refetch,
+  });
+  const { dialog, operationError, operationResult, isSubmitting, resubmittingAssignmentId } =
+    actions;
 
-  if (!allowed || [status.error, accounts.error, assignments.error].some(isPermissionDenied)) {
+  if (
+    !allowed ||
+    [status.error, accounts.error, assignments.error, tenants.error].some(isPermissionDenied)
+  ) {
     return <UnauthorizedErrorState headingLevel="h1" />;
   }
 
-  const providerKey = providerStatus?.providerKey ?? '';
-  const providerName = providerKey
-    ? billingProviderDisplayName(providerKey)
+  const providerName = providerStatus?.providerKey
+    ? billingProviderDisplayName(providerStatus.providerKey)
     : t('billing provider');
   const accountList = accounts.data ?? [];
   const assignmentList = assignments.data ?? [];
-  const currentAssignments = assignmentList.filter(isCurrentAssignment);
-  const linkedAccountIds = new Set(
-    currentAssignments.map((assignment) => assignment.spec?.billingAccount?.id ?? ''),
-  );
+  const tenantList = tenants.data?.items ?? [];
+  const linkedAccountIds = currentLinkedAccountIds(assignmentList);
   const accountNames = new Map(
     accountList.map((account) => [account.id, account.status?.displayName ?? '']),
   );
-  const activeAccountCount = accountList.filter(
-    (account) => account.status?.state === BillingAccountState.ACTIVE,
-  ).length;
-
-  const loadingState = (
-    <Bullseye>
-      <Spinner />
-    </Bullseye>
+  const accountsById = new Map(accountList.map((account) => [account.id, account]));
+  const tenantNames = new Map(
+    tenantList.map((tenant) => [tenant.id, tenant.metadata?.name || tenant.id]),
   );
+  const activeAccountCount = accounts.data
+    ? accountList.filter((account) => account.status?.state === BillingAccountState.ACTIVE).length
+    : undefined;
+  const linkedTenantCount = assignments.data
+    ? assignmentList.filter(isCurrentAssignment).length
+    : undefined;
 
   const refresh = () => {
     void accounts.refetch();
     void assignments.refetch();
+    void tenants.refetch();
   };
 
-  const summaryCards = [
-    {
-      label: t('Active {{provider}} accounts', { provider: providerName }),
-      value: accounts.data ? String(activeAccountCount) : '—',
-    },
-    {
-      label: t('Linked OSAC tenants'),
-      value: assignments.data ? String(currentAssignments.length) : '—',
-    },
-  ];
-
-  const renderLinkedTenants = () => {
-    if (assignments.error) {
-      return (
-        <BillingErrorState
-          title={t('Could not load linked OSAC tenants')}
-          error={assignments.error}
-        />
-      );
-    }
-    if (assignments.isLoading) {
-      return loadingState;
-    }
-    if (assignmentList.length === 0) {
-      return (
-        <EmptyState titleText={t('No OSAC tenants are linked')} headingLevel="h3">
-          <EmptyStateBody>{t('No tenant has a billing account assigned yet.')}</EmptyStateBody>
-        </EmptyState>
-      );
-    }
-    return <BillingAssignmentsTable assignments={assignmentList} accountNames={accountNames} />;
-  };
-
-  const renderAccounts = () => {
-    if (accounts.error) {
-      return (
-        <BillingErrorState title={t('Could not load billing accounts')} error={accounts.error} />
-      );
-    }
-    if (accounts.isLoading) {
-      return loadingState;
-    }
-    if (accountList.length === 0) {
-      return (
-        <EmptyState titleText={t('No billing accounts found')} headingLevel="h3">
-          <EmptyStateBody>
-            {t('No accounts were discovered from {{provider}}. Refresh to check again.', {
-              provider: providerName,
-            })}
-          </EmptyStateBody>
-        </EmptyState>
-      );
-    }
-    return <BillingAccountsTable accounts={accountList} linkedAccountIds={linkedAccountIds} />;
-  };
+  const operationErrorAlert = operationError ? (
+    <BillingAssignmentErrorAlert error={operationError} />
+  ) : undefined;
 
   const renderBody = () => {
     if (status.isLoading) {
-      return loadingState;
+      return (
+        <Bullseye>
+          <Spinner />
+        </Bullseye>
+      );
     }
     if (status.error) {
       return <BillingErrorState title={t('Could not check billing status')} error={status.error} />;
@@ -179,59 +141,81 @@ export const BillingPage = () => {
             })}
           </Alert>
         </StackItem>
+        {!dialog && operationErrorAlert && <StackItem>{operationErrorAlert}</StackItem>}
+        {!dialog && operationResult && (
+          <StackItem>
+            <Alert variant="success" title={operationResult} isInline />
+          </StackItem>
+        )}
         <StackItem>
-          <Gallery hasGutter minWidths={{ default: '240px' }}>
-            {summaryCards.map((card) => (
-              <GalleryItem key={card.label}>
-                <Card component="article" aria-label={card.label}>
-                  <CardTitle>{card.label}</CardTitle>
-                  <CardBody>{card.value}</CardBody>
-                </Card>
-              </GalleryItem>
-            ))}
-          </Gallery>
+          <BillingSummaryCards
+            providerName={providerName}
+            activeAccountCount={activeAccountCount}
+            linkedTenantCount={linkedTenantCount}
+          />
         </StackItem>
         <StackItem>
-          <Flex
-            justifyContent={{ default: 'justifyContentSpaceBetween' }}
-            alignItems={{ default: 'alignItemsCenter' }}
-          >
-            <FlexItem>
-              <Title headingLevel="h2" size="xl">
-                {t('Linked OSAC tenants')}
-              </Title>
-            </FlexItem>
-            <FlexItem>
-              <Button variant="secondary" onClick={refresh}>
-                {t('Refresh')}
-              </Button>
-            </FlexItem>
-          </Flex>
-          {renderLinkedTenants()}
+          <BillingLinkedTenantsSection
+            assignments={assignmentList}
+            assignmentsError={assignments.error}
+            assignmentsLoading={assignments.isLoading}
+            accountNames={accountNames}
+            accountsById={accountsById}
+            tenantNames={tenantNames}
+            isSubmitting={isSubmitting}
+            resubmittingAssignmentId={resubmittingAssignmentId}
+            onAssign={actions.openAssignDialog}
+            onRefresh={refresh}
+            onReassign={actions.openReassignDialog}
+            onResubmit={(assignment) => void actions.resubmitAssignment(assignment)}
+          />
         </StackItem>
         <StackItem>
-          <Title headingLevel="h2" size="xl">
-            {t('Billing accounts')}
-          </Title>
-          {renderAccounts()}
+          <BillingAccountsSection
+            accounts={accountList}
+            accountsError={accounts.error}
+            accountsLoading={accounts.isLoading}
+            linkedAccountIds={linkedAccountIds}
+            providerName={providerName}
+          />
         </StackItem>
       </Stack>
     );
   };
 
   return (
-    <ListPage
-      title={t('Billing')}
-      description={
-        billingConfigured
-          ? t(
-              'Account status comes from {{provider}}. Linked tenants are {{provider}} accounts with an External ID set for OSAC.',
-              { provider: providerName },
-            )
-          : undefined
-      }
-    >
-      {renderBody()}
-    </ListPage>
+    <>
+      <ListPage
+        title={t('Billing')}
+        description={
+          billingConfigured
+            ? t(
+                'Account status comes from {{provider}}. Linked tenants are {{provider}} accounts with an External ID set for OSAC.',
+                { provider: providerName },
+              )
+            : undefined
+        }
+      >
+        {renderBody()}
+      </ListPage>
+      {dialog && billingConfigured && (
+        <BillingAssignmentDialog
+          mode={dialog.mode}
+          assignment={dialog.mode === 'reassign' ? dialog.assignment : undefined}
+          accounts={accountList}
+          tenants={tenantList}
+          assignments={assignmentList}
+          accountsLoading={accounts.isLoading}
+          tenantsLoading={tenants.isLoading}
+          accountsError={Boolean(accounts.error)}
+          tenantsError={Boolean(tenants.error)}
+          isSubmitting={isSubmitting}
+          errorAlert={operationErrorAlert}
+          onClose={actions.closeDialog}
+          onAssign={actions.assignTenant}
+          onReassign={actions.reassignTenant}
+        />
+      )}
+    </>
   );
 };
