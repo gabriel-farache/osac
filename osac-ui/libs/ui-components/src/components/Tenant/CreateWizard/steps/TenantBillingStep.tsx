@@ -34,6 +34,7 @@ import { TenantValues } from '../values';
 
 export type TenantBillingStepMode =
   | 'legacy'
+  | 'provider-managed'
   | 'loading'
   | 'status-error'
   | 'permission-denied'
@@ -73,6 +74,16 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
           </OsacForm>
         </StackItem>
       </Stack>
+    );
+  }
+
+  if (mode === 'provider-managed') {
+    return (
+      <Content component="p">
+        {t(
+          'The External billing ID is provided by the billing provider. Manage the billing account from the tenant details.',
+        )}
+      </Content>
     );
   }
 

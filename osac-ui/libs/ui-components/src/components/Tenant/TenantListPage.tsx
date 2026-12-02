@@ -33,6 +33,7 @@ import { useTranslation } from '@osac/ui-components/hooks/useTranslation';
 import TenantCard from './TenantCard';
 import TenantStateFilter from './TenantStateFilter';
 import TenantTable from './TenantTable';
+import { useTenantBilling } from './useTenantBilling';
 import {
   STATE_FILTER_PARAM,
   TENANT_STATE_FILTER_TO_ENUM,
@@ -40,6 +41,7 @@ import {
   buildTenantListFilter,
   isTenantStateFilterValue,
 } from './utils';
+import BillingProviderUnavailableAlert from '../Billing/BillingProviderUnavailableAlert';
 
 const TENANTS_VIEW_KEY = 'tenants';
 
@@ -53,6 +55,7 @@ const TenantListPage = () => {
   );
   const [viewType] = useViewType(TENANTS_VIEW_KEY);
   const [searchResetKey, setSearchResetKey] = useState(0);
+  const billing = useTenantBilling();
 
   const stateEnumValues = useMemo(
     () => stateFilters.map((value) => TENANT_STATE_FILTER_TO_ENUM[value]),
@@ -148,6 +151,11 @@ const TenantListPage = () => {
             </Toolbar>
           </ListPageToolbar>
         </StackItem>
+        {billing.isProviderUnavailable && (
+          <StackItem>
+            <BillingProviderUnavailableAlert />
+          </StackItem>
+        )}
         <StackItem>
           <ListPageBody isLoading={isLoading} error={error}>
             {showEmptyState ? (
@@ -156,12 +164,12 @@ const TenantListPage = () => {
               <Gallery hasGutter minWidths={{ default: '300px' }} maxWidths={{ default: '1fr' }}>
                 {items.map((tenant) => (
                   <GalleryItem key={tenant.id}>
-                    <TenantCard tenant={tenant} />
+                    <TenantCard tenant={tenant} billing={billing} />
                   </GalleryItem>
                 ))}
               </Gallery>
             ) : (
-              <TenantTable tenants={items} />
+              <TenantTable tenants={items} billing={billing} />
             )}
           </ListPageBody>
         </StackItem>

@@ -236,6 +236,7 @@
   "Check upgrade path and risks": "Check upgrade path and risks",
   "Checking billing setup": "Checking billing setup",
   "Checking billing setup…": "Checking billing setup…",
+  "Checking billing status…": "Checking billing status…",
   "Checking upgrade options": "Checking upgrade options",
   "Choose a custom network or try again when tenant networking is ready.": "Choose a custom network or try again when tenant networking is ready.",
   "Choose a network and whether to auto-attach an external IP.": "Choose a network and whether to auto-attach an external IP.",
@@ -736,6 +737,8 @@
   "Lifecycle state": "Lifecycle state",
   "Light": "Light",
   "Link a billing account now": "Link a billing account now",
+  "Link billing account": "Link billing account",
+  "Linked {{provider}} billing account: {{name}}": "Linked {{provider}} billing account: {{name}}",
   "Linked OSAC tenants": "Linked OSAC tenants",
   "Linked tenant": "Linked tenant",
   "Linux": "Linux",
@@ -800,6 +803,7 @@
   "Name must be a valid DNS label (RFC 1035).": "Name must be a valid DNS label (RFC 1035).",
   "Name must be at most 63 characters long": "Name must be at most 63 characters long",
   "Name must only contain lowercase letters (a-z), digits (0-9), and hyphens (-)": "Name must only contain lowercase letters (a-z), digits (0-9), and hyphens (-)",
+  "Name not provided": "Name not provided",
   "NAT gateway": "NAT gateway",
   "NAT gateway already attached": "NAT gateway already attached",
   "NAT gateway attachment": "NAT gateway attachment",
@@ -1251,6 +1255,7 @@
   "The control plane upgrades first. Node sets automatically follow to the same version.": "The control plane upgrades first. Node sets automatically follow to the same version.",
   "The create wizard for this catalog item type is not available yet.": "The create wizard for this catalog item type is not available yet.",
   "The current billing interval closes and a new interval starts now.": "The current billing interval closes and a new interval starts now.",
+  "The External billing ID is provided by the billing provider. Manage the billing account from the tenant details.": "The External billing ID is provided by the billing provider. Manage the billing account from the tenant details.",
   "The External ID set in the billing provider differs from the one OSAC stored; neither side was changed. The value in the provider must equal the one shown for this account; OSAC offers no way to clear it.": "The External ID set in the billing provider differs from the one OSAC stored; neither side was changed. The value in the provider must equal the one shown for this account; OSAC offers no way to clear it.",
   "The external IP attachment could not be provisioned.": "The external IP attachment could not be provisioned.",
   "The instance type can be changed when the virtual machine is running, paused, or stopped.": "The instance type can be changed when the virtual machine is running, paused, or stopped.",
@@ -1425,5 +1430,6 @@
   "Yes": "Yes",
   "You are not authorized to access this resource.": "You are not authorized to access this resource.",
   "You do not have permission to change billing assignments.": "You do not have permission to change billing assignments.",
-  "You do not have permission to check billing setup. You can register without billing and set it up later.": "You do not have permission to check billing setup. You can register without billing and set it up later."
+  "You do not have permission to check billing setup. You can register without billing and set it up later.": "You do not have permission to check billing setup. You can register without billing and set it up later.",
+  "You do not have permission to view billing accounts.": "You do not have permission to view billing accounts."
 }

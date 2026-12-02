@@ -1,0 +1,86 @@
+import type { TFunction } from 'i18next';
+
+import {
+  type BillingAccount,
+  BillingAccountState,
+  type TenantBillingAssignment,
+  TenantBillingAssignmentConnectionState,
+} from '@osac/types/private';
+
+import { isCurrentAssignment } from '../Billing/billingAssignment';
+
+interface TenantBillingData {
+  accounts?: BillingAccount[];
+  assignments?: TenantBillingAssignment[];
+}
+
+export type TenantBillingState =
+  | { kind: 'not-linked' }
+  | { kind: 'pending' }
+  | { kind: 'failed' }
+  | { kind: 'account-inactive' }
+  | { kind: 'account-unknown' }
+  | { kind: 'connected'; accountName: string };
+
+export const currentTenantAssignment = (
+  tenantId: string,
+  assignments: TenantBillingAssignment[] = [],
+): TenantBillingAssignment | undefined =>
+  assignments.find(
+    (assignment) => assignment.metadata?.tenant === tenantId && isCurrentAssignment(assignment),
+  );
+
+export const tenantBillingState = (
+  tenantId: string,
+  { accounts = [], assignments = [] }: TenantBillingData,
+): TenantBillingState => {
+  const assignment = currentTenantAssignment(tenantId, assignments);
+  if (!assignment) {
+    return { kind: 'not-linked' };
+  }
+  const connectionState = assignment.status?.connectionState;
+  if (connectionState === TenantBillingAssignmentConnectionState.PENDING) {
+    return { kind: 'pending' };
+  }
+  if (connectionState === TenantBillingAssignmentConnectionState.FAILED) {
+    return { kind: 'failed' };
+  }
+  const account = accounts.find(
+    (candidate) => candidate.id === assignment.spec?.billingAccount?.id,
+  );
+  switch (account?.status?.state) {
+    case BillingAccountState.ACTIVE:
+      return { kind: 'connected', accountName: account.status.displayName ?? '' };
+    case BillingAccountState.INACTIVE:
+      return { kind: 'account-inactive' };
+    default:
+      return { kind: 'account-unknown' };
+  }
+};
+
+export const tenantBillingStateLabel = (
+  state: TenantBillingState,
+  providerName: string,
+  t: TFunction,
+): string => {
+  switch (state.kind) {
+    case 'pending':
+      return t('Billing pending');
+    case 'failed':
+      return t('Billing account not linked');
+    case 'account-inactive':
+      return t('Billing account inactive');
+    case 'account-unknown':
+      return t('Billing account state unknown');
+    case 'connected':
+      return t('Linked {{provider}} billing account: {{name}}', {
+        provider: providerName,
+        name: state.accountName || t('Name not provided'),
+      });
+    case 'not-linked':
+      return t('Billing not linked yet');
+  }
+};
+
+export const tenantBillingFieldLabel = (configured: boolean, t: TFunction): string =>
+  configured ? t('Billing') : t('External billing ID');

@@ -610,3 +610,44 @@ describe('TenantWizard billing registration', () => {
     expect(onTenantBillingAssignmentsList).not.toHaveBeenCalled();
   });
 });
+
+describe('TenantWizard billing on edit', () => {
+  beforeEach(() => {
+    mockNavigate.mockReset();
+  });
+
+  it('replaces the free-text billing ID with the provider-managed note and saves only domains', async () => {
+    const onBillingAccountsList = vi.fn();
+    const onUpdate = makeUpdateMock(tenant);
+    const { user } = renderWizard(
+      {
+        onBillingProviderStatusGet: () => availableBillingStatus,
+        onBillingAccountsList,
+        onTenantUpdate: onUpdate,
+      },
+      'billing',
+    );
+
+    expect(
+      await screen.findByText(
+        'The External billing ID is provided by the billing provider. Manage the billing account from the tenant details.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'External billing ID' })).not.toBeInTheDocument();
+    expect(onBillingAccountsList).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    const primaryDomain = screen.getByRole('textbox', { name: 'Primary email domain' });
+    await user.clear(primaryDomain);
+    await user.type(primaryDomain, 'acme-corp.example.com');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledOnce());
+    const request: TenantsUpdateRequest = onUpdate.mock.calls[0][0];
+    expect(request.object?.spec?.domains).toEqual(['acme-corp.example.com']);
+    expect(request.object?.spec?.externalBillingId).toBeUndefined();
+    expect(request.updateMask?.paths).toEqual(['spec.domains']);
+  });
+});

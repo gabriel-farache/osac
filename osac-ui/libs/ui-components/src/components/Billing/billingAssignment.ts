@@ -1,8 +1,11 @@
+import type { MessageInitShape } from '@bufbuild/protobuf';
+
 import {
   type BillingAccount,
   BillingAccountState,
   type TenantBillingAssignment,
   TenantBillingAssignmentConnectionState,
+  type TenantBillingAssignmentSchema,
 } from '@osac/types/private';
 
 import { isBillingAccountSelectable } from '../../api/v1/billing-account';
@@ -34,7 +37,7 @@ export const assignmentNameForTenant = (tenantId: string) => {
   return `billing-${tenantName}`;
 };
 
-export const assignmentCreateObject = (tenantId: string, accountId: string) => ({
+const assignmentCreateObject = (tenantId: string, accountId: string) => ({
   metadata: { name: assignmentNameForTenant(tenantId), tenant: tenantId },
   spec: { billingAccount: { id: accountId } },
 });
@@ -64,6 +67,33 @@ export const refetchBillingLists = async (
     accounts: accountsResult.data?.items ?? [],
     assignments: assignmentsResult.data?.items ?? [],
   };
+};
+
+type AssignmentCreate = (
+  object: MessageInitShape<typeof TenantBillingAssignmentSchema>,
+) => Promise<{ object?: TenantBillingAssignment }>;
+
+export const createAssignmentAfterRevalidation = async (
+  refetchAccounts: () => Promise<BillingListRefetchResult<BillingAccount>>,
+  refetchAssignments: () => Promise<BillingListRefetchResult<TenantBillingAssignment>>,
+  create: AssignmentCreate,
+  tenantId: string,
+  accountId: string,
+) => {
+  const fresh = await refetchBillingLists(refetchAccounts, refetchAssignments);
+  if (!fresh.ok) {
+    return { ok: false as const, error: fresh.error };
+  }
+  const selectionError = assignmentSelectionError(
+    fresh.accounts,
+    fresh.assignments,
+    tenantId,
+    accountId,
+  );
+  if (selectionError) {
+    return { ok: false as const, error: selectionError };
+  }
+  return { ok: true as const, response: await create(assignmentCreateObject(tenantId, accountId)) };
 };
 
 export const assignmentUpdateObject = (assignment: TenantBillingAssignment, accountId: string) => ({

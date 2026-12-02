@@ -2,6 +2,26 @@ import type { TFunction } from 'i18next';
 
 import type { SafeBillingError } from '../../api/v1/billing-errors';
 
+const LOAD_UNAVAILABLE_REASONS = [
+  'BILLING_NOT_CONFIGURED',
+  'BILLING_PROVIDER_UNAVAILABLE',
+  'UNAVAILABLE',
+  'TIMEOUT',
+];
+
+export const billingLoadErrorExplanation = (error: SafeBillingError, t: TFunction): string => {
+  if (error.kind === 'permission_denied') {
+    return t('You do not have permission to view billing accounts.');
+  }
+  if (
+    error.kind === 'unavailable' ||
+    (error.reasonCode !== undefined && LOAD_UNAVAILABLE_REASONS.includes(error.reasonCode))
+  ) {
+    return assignmentErrorExplanation(error, t);
+  }
+  return t('Billing data could not be loaded. Try again later.');
+};
+
 export const assignmentErrorExplanation = (error: SafeBillingError, t: TFunction): string => {
   switch (error.reasonCode) {
     case 'BILLING_CORRELATION_ID_CONFLICT':

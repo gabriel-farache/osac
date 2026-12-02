@@ -29,14 +29,15 @@ import {
   useTenantBillingAssignments,
 } from '../../../api/v1/billing';
 import { type SafeBillingError, mapBillingConnectError } from '../../../api/v1/billing-errors';
-import { billingProviderDisplayName } from '../../../api/v1/billing-provider';
+import {
+  billingProviderDisplayName,
+  isBillingProviderConfigured,
+} from '../../../api/v1/billing-provider';
 import { useTranslation } from '../../../hooks/useTranslation';
 import {
   PENDING_REMEDIATION_REASON,
-  assignmentCreateObject,
-  assignmentSelectionError,
+  createAssignmentAfterRevalidation,
   hasPendingRemediation,
-  refetchBillingLists,
 } from '../../Billing/billingAssignment';
 import { OSACWizardFooter } from '../../Wizard/OSACWizardFooter';
 import type { TenantBillingCreationWarningData } from '../DetailsPage/TenantBillingCreationWarning';
@@ -62,27 +63,29 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
   );
 
   const [initialValues] = useState(() => getTenantValues(tenant));
-  const billingStatus = useBillingProviderStatus({ enabled: !tenant });
+  const billingStatus = useBillingProviderStatus();
   const billingAccounts = useBillingAccounts({}, { enabled: false });
   const billingAssignments = useTenantBillingAssignments({}, { enabled: false });
   const createBillingAssignment = useCreateTenantBillingAssignment();
 
   let billingStepMode: TenantBillingStepMode = 'legacy';
-  if (!tenant) {
-    if (billingStatus.isLoading) {
-      billingStepMode = 'loading';
-    } else if (billingStatus.isError) {
-      billingStepMode =
-        mapBillingConnectError(billingStatus.error).kind === 'permission_denied'
-          ? 'permission-denied'
-          : 'status-error';
-    } else if (billingStatus.data?.state === BillingProviderState.AVAILABLE) {
-      billingStepMode = 'available';
-    } else if (billingStatus.data?.state === BillingProviderState.UNAVAILABLE) {
-      billingStepMode = 'unavailable';
-    } else if (billingStatus.data?.state !== BillingProviderState.NOT_CONFIGURED) {
-      billingStepMode = 'status-error';
-    }
+  if (tenant) {
+    billingStepMode = isBillingProviderConfigured(billingStatus.data?.state)
+      ? 'provider-managed'
+      : 'legacy';
+  } else if (billingStatus.isLoading) {
+    billingStepMode = 'loading';
+  } else if (billingStatus.isError) {
+    billingStepMode =
+      mapBillingConnectError(billingStatus.error).kind === 'permission_denied'
+        ? 'permission-denied'
+        : 'status-error';
+  } else if (billingStatus.data?.state === BillingProviderState.AVAILABLE) {
+    billingStepMode = 'available';
+  } else if (billingStatus.data?.state === BillingProviderState.UNAVAILABLE) {
+    billingStepMode = 'unavailable';
+  } else if (billingStatus.data?.state !== BillingProviderState.NOT_CONFIGURED) {
+    billingStepMode = 'status-error';
   }
   const billingMode: TenantBillingValidationMode =
     billingStepMode === 'available'
@@ -115,25 +118,17 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
     accountId: string,
   ): Promise<TenantBillingCreationWarningData | undefined> => {
     try {
-      const fresh = await refetchBillingLists(billingAccounts.refetch, billingAssignments.refetch);
-      if (!fresh.ok) {
-        return { state: 'failed', error: fresh.error };
-      }
-
-      const selectionError = assignmentSelectionError(
-        fresh.accounts,
-        fresh.assignments,
+      const outcome = await createAssignmentAfterRevalidation(
+        billingAccounts.refetch,
+        billingAssignments.refetch,
+        createBillingAssignment.mutateAsync,
         tenantId,
         accountId,
       );
-      if (selectionError) {
-        return { state: 'failed', error: selectionError };
+      if (!outcome.ok) {
+        return { state: 'failed', error: outcome.error };
       }
-
-      const result = await createBillingAssignment.mutateAsync(
-        assignmentCreateObject(tenantId, accountId),
-      );
-      const assignment = result.object;
+      const assignment = outcome.response.object;
       if (
         assignment?.status?.connectionState === TenantBillingAssignmentConnectionState.CONNECTED
       ) {

@@ -8,6 +8,7 @@ import type { TenantBillingCreationWarningData } from './TenantBillingCreationWa
 import TenantDetailsPageContent from './TenantDetailsPageContent';
 import { useTranslation } from '../../../hooks/useTranslation';
 import ResourceDetailsPage from '../../Resource/ResourceDetailsPage';
+import { useTenantBilling } from '../useTenantBilling';
 
 const TenantDetailsPage = () => {
   const { t } = useTranslation();
@@ -21,6 +22,7 @@ const TenantDetailsPage = () => {
     { id },
     { enabled: Boolean(id) },
   );
+  const billing = useTenantBilling();
 
   return (
     <ResourceDetailsPage
@@ -36,6 +38,7 @@ const TenantDetailsPage = () => {
       {data?.object && (
         <TenantDetailsPageContent
           tenant={data.object}
+          billing={billing}
           billingCreationWarning={billingCreationWarning}
         />
       )}

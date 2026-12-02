@@ -25,6 +25,7 @@ import { Timestamp } from '../Primitives/Timestamp';
 interface BillingAssignmentDialogProps {
   mode: 'assign' | 'reassign';
   assignment?: TenantBillingAssignment;
+  fixedTenantId?: string;
   accounts: BillingAccount[];
   tenants: Tenant[];
   assignments: TenantBillingAssignment[];
@@ -42,6 +43,7 @@ interface BillingAssignmentDialogProps {
 const BillingAssignmentDialog = ({
   mode,
   assignment,
+  fixedTenantId,
   accounts,
   tenants,
   assignments,
@@ -58,7 +60,11 @@ const BillingAssignmentDialog = ({
   const { t } = useTranslation();
   const [step, setStep] = useState<'select' | 'confirm'>('select');
   const isReassign = mode === 'reassign' && assignment !== undefined;
-  const title = isReassign ? t('Reassign tenant') : t('Assign tenant');
+  const title = isReassign
+    ? t('Reassign tenant')
+    : fixedTenantId
+      ? t('Link billing account')
+      : t('Assign tenant');
   const currentTenantId = assignment?.metadata?.tenant ?? '';
   const tenant = tenants.find((candidate) => candidate.id === currentTenantId);
   const tenantName = tenant?.metadata?.name || currentTenantId;
@@ -66,7 +72,7 @@ const BillingAssignmentDialog = ({
     accounts.find((account) => account.id === assignment?.spec?.billingAccount?.id)?.status
       ?.displayName || '—';
   const initialValues: BillingAssignmentFormValues = {
-    tenantId: isReassign ? currentTenantId : '',
+    tenantId: isReassign ? currentTenantId : (fixedTenantId ?? ''),
     tenantSearch: '',
     accountId: '',
   };
@@ -133,6 +139,7 @@ const BillingAssignmentDialog = ({
                 <StackItem>
                   <BillingAssignmentFields
                     mode={mode}
+                    fixedTenantId={fixedTenantId}
                     accounts={accounts}
                     tenants={tenants}
                     assignments={assignments}

@@ -32,6 +32,7 @@ import BillingAssignmentDialog from '../../components/Billing/BillingAssignmentD
 import BillingAssignmentErrorAlert from '../../components/Billing/BillingAssignmentErrorAlert';
 import BillingErrorState from '../../components/Billing/BillingErrorState';
 import BillingLinkedTenantsSection from '../../components/Billing/BillingLinkedTenantsSection';
+import BillingProviderUnavailableAlert from '../../components/Billing/BillingProviderUnavailableAlert';
 import BillingSummaryCards from '../../components/Billing/BillingSummaryCards';
 import { useBillingAssignmentActions } from '../../components/Billing/useBillingAssignmentActions';
 import ListPage from '../../components/Page/ListPage';
@@ -127,11 +128,7 @@ export const BillingPage = () => {
       <Stack hasGutter>
         {providerStatus?.state === BillingProviderState.UNAVAILABLE && (
           <StackItem>
-            <Alert variant="warning" isInline title={t('Billing provider unavailable')}>
-              {t(
-                'The billing provider did not answer the last check. Account status may be out of date.',
-              )}
-            </Alert>
+            <BillingProviderUnavailableAlert />
           </StackItem>
         )}
         <StackItem>

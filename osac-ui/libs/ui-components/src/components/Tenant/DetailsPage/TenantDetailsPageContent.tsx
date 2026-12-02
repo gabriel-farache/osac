@@ -22,6 +22,7 @@ import {
 import type { Tenant } from '@osac/types/private';
 
 import { TENANTS_LIST_PATH } from '../routes';
+import TenantBillingCard from './TenantBillingCard';
 import TenantBillingCreationWarning, {
   type TenantBillingCreationWarningData,
 } from './TenantBillingCreationWarning';
@@ -32,14 +33,17 @@ import { displayValue } from '../../../utils/detailFormatters';
 import { Timestamp } from '../../Primitives/Timestamp';
 import { ResourceDetailHeader } from '../../Resource/ResourceDetailHeader';
 import TenantStatusLabel from '../TenantStatusLabel';
+import type { TenantBilling } from '../useTenantBilling';
 
 interface TenantDetailsPageContentProps {
   tenant: Tenant;
+  billing: TenantBilling;
   billingCreationWarning?: TenantBillingCreationWarningData;
 }
 
 const TenantDetailsPageContent = ({
   tenant,
+  billing,
   billingCreationWarning,
 }: TenantDetailsPageContentProps) => {
   const { t } = useTranslation();
@@ -99,12 +103,14 @@ const TenantDetailsPageContent = ({
                       )}
                     </DescriptionListDescription>
                   </DescriptionListGroup>
-                  <DescriptionListGroup>
-                    <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
-                    <DescriptionListDescription>
-                      {displayValue(tenant.spec?.externalBillingId)}
-                    </DescriptionListDescription>
-                  </DescriptionListGroup>
+                  {!billing.configured && (
+                    <DescriptionListGroup>
+                      <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
+                      <DescriptionListDescription>
+                        {displayValue(tenant.spec?.externalBillingId)}
+                      </DescriptionListDescription>
+                    </DescriptionListGroup>
+                  )}
                   <DescriptionListGroup>
                     <DescriptionListTerm>{t('Registered')}</DescriptionListTerm>
                     <DescriptionListDescription>
@@ -115,6 +121,11 @@ const TenantDetailsPageContent = ({
               </CardBody>
             </Card>
           </GridItem>
+          {billing.configured && (
+            <GridItem md={6}>
+              <TenantBillingCard tenant={tenant} billing={billing} />
+            </GridItem>
+          )}
           <GridItem md={6}>
             <TenantCredentialsCard secretId={tenant.spec?.breakGlassCredentialsSecret?.id} />
           </GridItem>

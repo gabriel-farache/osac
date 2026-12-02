@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Tenant, TenantsListResponse } from '@osac/types/private';
-import { TenantState } from '@osac/types/private';
+import { TenantState, Tenants } from '@osac/types/private';
 import { buildTenantListFilter } from '@osac/ui-components/components/Tenant/utils';
 import { getViewTypePrefKey } from '@osac/ui-components/hooks/use-view-type';
 import { mockQueryResult } from '@osac/ui-components/test-utils/query';
@@ -39,7 +39,14 @@ vi.mock('../../api/use-resource', async (importOriginal) => {
 const { useListResource } = await import('../../api/use-resource');
 
 const mockListResource = (items: Tenant[], total?: number) => {
-  vi.mocked(useListResource).mockImplementation((_service, request) => {
+  vi.mocked(useListResource).mockImplementation((service, request) => {
+    if (service !== Tenants) {
+      return mockQueryResult<TenantsListResponse>({
+        data: makeListResponse([]),
+        isLoading: false,
+        error: null,
+      });
+    }
     const limit = request?.limit;
     if (limit === 0) {
       return mockQueryResult<TenantsListResponse>({
@@ -60,9 +67,9 @@ const renderPage = (routerEntries?: string[]) =>
   renderWithProviders(<TenantListPage />, { routerEntries });
 
 const getTenantListFilter = (): string | undefined => {
-  const listCalls = vi.mocked(useListResource).mock.calls.filter(([, request]) => {
+  const listCalls = vi.mocked(useListResource).mock.calls.filter(([service, request]) => {
     const { limit } = request as { limit?: number };
-    return limit !== 0;
+    return service === Tenants && limit !== 0;
   });
   const { filter } = (listCalls.at(-1)?.[1] ?? {}) as { filter?: string };
   return filter;

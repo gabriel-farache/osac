@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { assignmentErrorExplanation } from './billingAssignmentErrors';
+import { assignmentErrorExplanation, billingLoadErrorExplanation } from './billingAssignmentErrors';
 import type { BillingReasonCode, SafeBillingError } from '../../api/v1/billing-errors';
 
 const t = ((key: string) => key) as TFunction;
@@ -107,5 +107,37 @@ describe('assignmentErrorExplanation', () => {
     ['unknown', GENERIC_COPY],
   ])('falls back to %s copy when no reason code is present', (kind, copy) => {
     expect(assignmentErrorExplanation({ kind }, t)).toBe(copy);
+  });
+});
+
+describe('billingLoadErrorExplanation', () => {
+  it.each<[string, SafeBillingError, string]>([
+    [
+      'permission denied',
+      { kind: 'permission_denied' },
+      'You do not have permission to view billing accounts.',
+    ],
+    [
+      'an unavailable provider',
+      { kind: 'unavailable' },
+      'The billing provider is unavailable. Try again later.',
+    ],
+    [
+      'a provider timeout reason',
+      { kind: 'unknown', reasonCode: 'TIMEOUT' },
+      'The billing provider is unavailable. Try again later.',
+    ],
+    [
+      'billing not configured',
+      { kind: 'unknown', reasonCode: 'BILLING_NOT_CONFIGURED' },
+      'Billing is not configured for this deployment.',
+    ],
+    [
+      'any other failure',
+      { kind: 'unknown' },
+      'Billing data could not be loaded. Try again later.',
+    ],
+  ])('explains %s without a reason code or raw text', (_label, error, expected) => {
+    expect(billingLoadErrorExplanation(error, t)).toBe(expected);
   });
 });

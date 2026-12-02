@@ -32,6 +32,7 @@ export interface BillingAssignmentFormValues {
 
 interface BillingAssignmentFieldsProps {
   mode: 'assign' | 'reassign';
+  fixedTenantId?: string;
   accounts: BillingAccount[];
   tenants: Tenant[];
   assignments: TenantBillingAssignment[];
@@ -43,6 +44,7 @@ interface BillingAssignmentFieldsProps {
 
 const BillingAssignmentFields = ({
   mode,
+  fixedTenantId,
   accounts,
   tenants,
   assignments,
@@ -106,7 +108,7 @@ const BillingAssignmentFields = ({
             )}
           </Content>
         </StackItem>
-        {mode === 'assign' && (
+        {mode === 'assign' && !fixedTenantId && (
           <StackItem>
             <FormGroup label={t('Search tenants')} fieldId="billing-tenant-search">
               <TextInput

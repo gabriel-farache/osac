@@ -13,17 +13,20 @@ import ListPageCard from '@osac/ui-components/components/Page/ListPageCard';
 
 import { tenantDetailsPath } from './routes';
 import TenantActionsMenu from './TenantActionsMenu';
-import TenantExternalBillingId from './TenantExternalBillingId';
+import { tenantBillingFieldLabel } from './tenantBilling';
+import TenantBillingField from './TenantBillingField';
 import TenantStatusLabel from './TenantStatusLabel';
+import type { TenantBilling } from './useTenantBilling';
 import { useTranslation } from '../../hooks/useTranslation';
 import { Timestamp } from '../Primitives/Timestamp';
 import ResourceNameField from '../Resource/ResourceNameField';
 
 interface TenantCardProps {
   tenant: Tenant;
+  billing: TenantBilling;
 }
 
-const TenantCard = ({ tenant }: TenantCardProps) => {
+const TenantCard = ({ tenant, billing }: TenantCardProps) => {
   const { t } = useTranslation();
   const tenantName = tenant.metadata?.name ?? tenant.id;
 
@@ -49,9 +52,11 @@ const TenantCard = ({ tenant }: TenantCardProps) => {
             </DescriptionListDescription>
           </DescriptionListGroup>
           <DescriptionListGroup>
-            <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
+            <DescriptionListTerm>
+              {tenantBillingFieldLabel(billing.configured, t)}
+            </DescriptionListTerm>
             <DescriptionListDescription>
-              <TenantExternalBillingId tenant={tenant} />
+              <TenantBillingField tenant={tenant} billing={billing} />
             </DescriptionListDescription>
           </DescriptionListGroup>
           <DescriptionListGroup>

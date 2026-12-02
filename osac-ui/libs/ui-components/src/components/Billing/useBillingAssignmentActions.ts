@@ -3,9 +3,9 @@ import { useState } from 'react';
 import type { TenantBillingAssignment } from '@osac/types/private';
 
 import {
-  assignmentCreateObject,
   assignmentSelectionError,
   assignmentUpdateObject,
+  createAssignmentAfterRevalidation,
   isCurrentAssignment,
   refetchBillingLists,
 } from './billingAssignment';
@@ -72,26 +72,23 @@ export const useBillingAssignmentActions = ({
   const assignTenant = async (tenantId: string, accountId: string) => {
     beginOperation();
     try {
-      const fresh = await loadFreshBillingLists();
-      if (!fresh) {
-        return;
-      }
-      const invalidSelection = assignmentSelectionError(
-        fresh.accounts,
-        fresh.assignments,
+      const outcome = await createAssignmentAfterRevalidation(
+        refetchAccounts,
+        refetchAssignments,
+        createAssignment.mutateAsync,
         tenantId,
         accountId,
       );
-      if (invalidSelection) {
-        setOperationError(invalidSelection);
+      if (!outcome.ok) {
+        setOperationError(outcome.error);
         return;
       }
-      const response = await createAssignment.mutateAsync(
-        assignmentCreateObject(tenantId, accountId),
-      );
       setOperationResult(
         t('Assignment saved: {{state}}', {
-          state: tenantBillingAssignmentStateLabel(response.object?.status?.connectionState, t),
+          state: tenantBillingAssignmentStateLabel(
+            outcome.response.object?.status?.connectionState,
+            t,
+          ),
         }),
       );
       setDialog(null);
