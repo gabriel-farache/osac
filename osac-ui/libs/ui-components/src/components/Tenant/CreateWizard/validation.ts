@@ -6,6 +6,8 @@ import { resourceNameSchema } from '@osac/ui-components/validation/resource-name
 
 import { EXTERNAL_BILLING_ID_MAX_LENGTH, TenantValues } from './values';
 
+export type TenantBillingValidationMode = 'legacy' | 'configured' | 'later';
+
 const DOMAIN_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 const isIpv4Address = (value: string): boolean => {
@@ -36,7 +38,10 @@ const domainSchema = (t: TFunction) =>
       (value) => !!value && isValidDomain(value),
     );
 
-export const getTenantSchema = (t: TFunction) =>
+export const getTenantSchema = (
+  t: TFunction,
+  billingMode: TenantBillingValidationMode = 'legacy',
+) =>
   Yup.object({
     name: resourceNameSchema(t),
     // Existing tenants, including the installer's shared and system tenants,
@@ -56,6 +61,15 @@ export const getTenantSchema = (t: TFunction) =>
       }),
       (value) => !value || [...value].length <= EXTERNAL_BILLING_ID_MAX_LENGTH,
     ),
+    billingChoice: Yup.string().oneOf(['link', 'later']).required(),
+    billingAccountId:
+      billingMode === 'configured'
+        ? Yup.string().when('billingChoice', {
+            is: 'link',
+            then: (schema) => schema.required(t('Select a billing account')),
+          })
+        : Yup.string(),
+    billingAccountName: Yup.string(),
   }).test('unique-domains', t('Domains must be unique'), function (values: Partial<TenantValues>) {
     // Keep every field's own path. Filtering out blank values first would shift
     // the indices and blame the wrong row.
@@ -89,7 +103,7 @@ export const tenantStepHasErrors = (
     case 'general':
       return Boolean(errors.name || errors.primaryDomain || errors.additionalDomains);
     case 'billing':
-      return Boolean(errors.externalBillingId);
+      return Boolean(errors.externalBillingId || errors.billingAccountId);
     default:
       return false;
   }

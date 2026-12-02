@@ -227,6 +227,7 @@ import {
   BareMetalInstanceTypesUpdateResponseSchema,
   BillingAccounts,
   BillingAccountsListResponseSchema,
+  BillingProviderState,
   BillingProviderStatuses,
   BillingProviderStatusesGetResponseSchema,
   ExternalIPPoolState,
@@ -858,7 +859,10 @@ export const createMockConnectTransport = (
       });
 
       router.service(BillingProviderStatuses, {
-        get: () => overrides.onBillingProviderStatusGet?.() ?? {},
+        get: () =>
+          overrides.onBillingProviderStatusGet?.() ?? {
+            object: { state: BillingProviderState.NOT_CONFIGURED },
+          },
       });
 
       router.service(BillingAccounts, {

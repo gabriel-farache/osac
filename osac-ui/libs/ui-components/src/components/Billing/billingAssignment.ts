@@ -6,7 +6,7 @@ import {
 } from '@osac/types/private';
 
 import { isBillingAccountSelectable } from '../../api/v1/billing-account';
-import type { SafeBillingError } from '../../api/v1/billing-errors';
+import { type SafeBillingError, mapBillingConnectError } from '../../api/v1/billing-errors';
 
 export const PENDING_REMEDIATION_REASON = 'BILLING_PROVIDER_CORRELATION_WRITE_UNSUPPORTED';
 
@@ -32,6 +32,38 @@ export const assignmentNameForTenant = (tenantId: string) => {
       .slice(0, 55)
       .replace(/-+$/g, '') || 'tenant';
   return `billing-${tenantName}`;
+};
+
+export const assignmentCreateObject = (tenantId: string, accountId: string) => ({
+  metadata: { name: assignmentNameForTenant(tenantId), tenant: tenantId },
+  spec: { billingAccount: { id: accountId } },
+});
+
+interface BillingListRefetchResult<Item> {
+  isError: boolean;
+  error: unknown;
+  data?: { items?: Item[] };
+}
+
+export const refetchBillingLists = async (
+  refetchAccounts: () => Promise<BillingListRefetchResult<BillingAccount>>,
+  refetchAssignments: () => Promise<BillingListRefetchResult<TenantBillingAssignment>>,
+) => {
+  const [accountsResult, assignmentsResult] = await Promise.all([
+    refetchAccounts(),
+    refetchAssignments(),
+  ]);
+  if (accountsResult.isError || assignmentsResult.isError) {
+    return {
+      ok: false as const,
+      error: mapBillingConnectError(accountsResult.error ?? assignmentsResult.error),
+    };
+  }
+  return {
+    ok: true as const,
+    accounts: accountsResult.data?.items ?? [],
+    assignments: assignmentsResult.data?.items ?? [],
+  };
 };
 
 export const assignmentUpdateObject = (assignment: TenantBillingAssignment, accountId: string) => ({

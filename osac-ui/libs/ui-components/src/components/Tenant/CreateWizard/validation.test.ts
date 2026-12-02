@@ -7,7 +7,16 @@ const t = ((key: string) => key) as unknown as Parameters<typeof getTenantSchema
 
 const validate = (values: Record<string, unknown>) =>
   getTenantSchema(t).validateSync(
-    { name: 'acme', primaryDomain: '', additionalDomains: [], externalBillingId: '', ...values },
+    {
+      name: 'acme',
+      primaryDomain: '',
+      additionalDomains: [],
+      externalBillingId: '',
+      billingChoice: 'link',
+      billingAccountId: '',
+      billingAccountName: '',
+      ...values,
+    },
     { abortEarly: false },
   );
 
@@ -26,6 +35,27 @@ const errorsOf = (values: Record<string, unknown>): Record<string, string> => {
 describe('getTenantSchema', () => {
   it('accepts a tenant with no email domain', () => {
     expect(() => validate({})).not.toThrow();
+  });
+
+  it('requires an account for configured link-now but not for set-up-later', () => {
+    const configuredSchema = getTenantSchema(t, 'configured');
+    const baseValues = {
+      name: 'acme',
+      primaryDomain: '',
+      additionalDomains: [],
+      externalBillingId: '',
+    };
+
+    expect(() =>
+      configuredSchema.validateSync({ ...baseValues, billingChoice: 'link', billingAccountId: '' }),
+    ).toThrow('Select a billing account');
+    expect(() =>
+      configuredSchema.validateSync({
+        ...baseValues,
+        billingChoice: 'later',
+        billingAccountId: '',
+      }),
+    ).not.toThrow();
   });
 
   it('rejects a primary domain that is not a DNS name', () => {

@@ -11,13 +11,16 @@ import {
 
 export const buildTenantCreatePayload = (
   values: TenantValues,
+  includeExternalBillingId = true,
 ): MessageInitShape<typeof TenantSchema> => ({
   metadata: {
     name: values.name,
   },
   spec: {
     domains: getTenantDomains(values),
-    externalBillingId: values.externalBillingId || undefined,
+    ...(includeExternalBillingId
+      ? { externalBillingId: values.externalBillingId || undefined }
+      : {}),
   },
 });
 

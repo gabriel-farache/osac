@@ -2,11 +2,16 @@ import type { Tenant } from '@osac/types/private';
 
 export const EXTERNAL_BILLING_ID_MAX_LENGTH = 256;
 
+export type TenantBillingChoice = 'link' | 'later';
+
 export interface TenantValues {
   name: string;
   primaryDomain: string;
   additionalDomains: string[];
   externalBillingId: string;
+  billingChoice: TenantBillingChoice;
+  billingAccountId: string;
+  billingAccountName: string;
 }
 
 export const getTenantValues = (tenant?: Tenant): TenantValues => {
@@ -17,6 +22,9 @@ export const getTenantValues = (tenant?: Tenant): TenantValues => {
     primaryDomain: domains[0] ?? '',
     additionalDomains: domains.slice(1),
     externalBillingId: tenant?.spec?.externalBillingId ?? '',
+    billingChoice: 'link',
+    billingAccountId: '',
+    billingAccountName: '',
   };
 };
 

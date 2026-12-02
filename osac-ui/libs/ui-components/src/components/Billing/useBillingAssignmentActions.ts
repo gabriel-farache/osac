@@ -3,10 +3,11 @@ import { useState } from 'react';
 import type { TenantBillingAssignment } from '@osac/types/private';
 
 import {
-  assignmentNameForTenant,
+  assignmentCreateObject,
   assignmentSelectionError,
   assignmentUpdateObject,
   isCurrentAssignment,
+  refetchBillingLists,
 } from './billingAssignment';
 import {
   useBillingAccounts,
@@ -40,18 +41,15 @@ export const useBillingAssignmentActions = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resubmittingAssignmentId, setResubmittingAssignmentId] = useState('');
 
-  const refreshBillingLists = async () => Promise.all([refetchAccounts(), refetchAssignments()]);
+  const refreshBillingLists = () => refetchBillingLists(refetchAccounts, refetchAssignments);
 
   const loadFreshBillingLists = async () => {
-    const [accountResult, assignmentResult] = await refreshBillingLists();
-    if (accountResult.isError || assignmentResult.isError) {
-      setOperationError(mapBillingConnectError(accountResult.error ?? assignmentResult.error));
+    const result = await refreshBillingLists();
+    if (!result.ok) {
+      setOperationError(result.error);
       return undefined;
     }
-    return {
-      accounts: accountResult.data?.items ?? [],
-      assignments: assignmentResult.data?.items ?? [],
-    };
+    return result;
   };
 
   const beginOperation = () => {
@@ -88,10 +86,9 @@ export const useBillingAssignmentActions = ({
         setOperationError(invalidSelection);
         return;
       }
-      const response = await createAssignment.mutateAsync({
-        metadata: { name: assignmentNameForTenant(tenantId), tenant: tenantId },
-        spec: { billingAccount: { id: accountId } },
-      });
+      const response = await createAssignment.mutateAsync(
+        assignmentCreateObject(tenantId, accountId),
+      );
       setOperationResult(
         t('Assignment saved: {{state}}', {
           state: tenantBillingAssignmentStateLabel(response.object?.status?.connectionState, t),

@@ -22,6 +22,9 @@ import {
 import type { Tenant } from '@osac/types/private';
 
 import { TENANTS_LIST_PATH } from '../routes';
+import TenantBillingCreationWarning, {
+  type TenantBillingCreationWarningData,
+} from './TenantBillingCreationWarning';
 import TenantCredentialsCard from './TenantCredentialsCard';
 import TenantDetailsActionButtons from './TenantDetailsActionButtons';
 import { useTranslation } from '../../../hooks/useTranslation';
@@ -32,9 +35,13 @@ import TenantStatusLabel from '../TenantStatusLabel';
 
 interface TenantDetailsPageContentProps {
   tenant: Tenant;
+  billingCreationWarning?: TenantBillingCreationWarningData;
 }
 
-const TenantDetailsPageContent = ({ tenant }: TenantDetailsPageContentProps) => {
+const TenantDetailsPageContent = ({
+  tenant,
+  billingCreationWarning,
+}: TenantDetailsPageContentProps) => {
   const { t } = useTranslation();
 
   return (
@@ -67,6 +74,9 @@ const TenantDetailsPageContent = ({ tenant }: TenantDetailsPageContentProps) => 
       </PageSection>
 
       <PageSection hasBodyWrapper={false}>
+        {billingCreationWarning && (
+          <TenantBillingCreationWarning warning={billingCreationWarning} />
+        )}
         <Grid hasGutter>
           <GridItem md={6}>
             <Card isFullHeight>

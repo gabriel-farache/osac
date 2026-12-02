@@ -13,14 +13,22 @@ import { useFormikContext } from 'formik';
 import type { Tenant } from '@osac/types/private';
 
 import { useTranslation } from '../../../../hooks/useTranslation';
+import type { TenantBillingValidationMode } from '../validation';
 import { TenantValues, isBillingStepModified } from '../values';
 
 interface TenantReviewStepProps {
   tenant?: Tenant;
   initialValues: TenantValues;
+  billingMode?: TenantBillingValidationMode;
+  providerName?: string;
 }
 
-const TenantReviewStep = ({ tenant, initialValues }: TenantReviewStepProps) => {
+const TenantReviewStep = ({
+  tenant,
+  initialValues,
+  billingMode = 'legacy',
+  providerName,
+}: TenantReviewStepProps) => {
   const { t } = useTranslation();
   const { values } = useFormikContext<TenantValues>();
   const externalBillingId = values.externalBillingId;
@@ -119,12 +127,29 @@ const TenantReviewStep = ({ tenant, initialValues }: TenantReviewStepProps) => {
               </DescriptionListDescription>
             </DescriptionListGroup>
           )}
-          <DescriptionListGroup>
-            <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
-            <DescriptionListDescription>
-              {externalBillingId || t('Not set — can add later')}
-            </DescriptionListDescription>
-          </DescriptionListGroup>
+          {billingMode === 'legacy' ? (
+            <DescriptionListGroup>
+              <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
+              <DescriptionListDescription>
+                {externalBillingId || t('Not set — can add later')}
+              </DescriptionListDescription>
+            </DescriptionListGroup>
+          ) : (
+            <DescriptionListGroup>
+              <DescriptionListTerm>{t('Billing')}</DescriptionListTerm>
+              <DescriptionListDescription>
+                {billingMode === 'configured' && values.billingChoice === 'link' ? (
+                  <>
+                    <span>{providerName}</span>
+                    {' — '}
+                    <span>{values.billingAccountName || t('Select a billing account')}</span>
+                  </>
+                ) : (
+                  t('Set up billing later')
+                )}
+              </DescriptionListDescription>
+            </DescriptionListGroup>
+          )}
         </DescriptionList>
       </StackItem>
     </Stack>

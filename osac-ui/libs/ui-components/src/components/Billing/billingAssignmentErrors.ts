@@ -48,7 +48,7 @@ export const assignmentErrorExplanation = (error: SafeBillingError, t: TFunction
       return t('The billing account currency does not match the tenant billing configuration.');
     case 'BILLING_PROVIDER_CORRELATION_WRITE_UNSUPPORTED':
       return t(
-        'The assignment needs provider-side verification. Follow the pending remediation shown on this page.',
+        'The assignment needs provider-side verification. Follow the pending remediation on the Billing page.',
       );
     default:
       break;

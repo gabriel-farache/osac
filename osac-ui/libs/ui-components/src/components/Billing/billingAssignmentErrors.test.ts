@@ -51,7 +51,7 @@ const explicitCopy: Array<[BillingReasonCode, string]> = [
   ],
   [
     'BILLING_PROVIDER_CORRELATION_WRITE_UNSUPPORTED',
-    'The assignment needs provider-side verification. Follow the pending remediation shown on this page.',
+    'The assignment needs provider-side verification. Follow the pending remediation on the Billing page.',
   ],
 ];
 
