@@ -43,6 +43,7 @@ type ResourceServerDeps struct {
 	PublicAttributionLogic  auth.AttributionLogic
 	TenancyLogic            auth.TenancyLogic
 	MetricsRegisterer       prometheus.Registerer
+	BillingProvider         *billing.Provider
 	HubScheme               *runtime.Scheme
 	SecretStore             vault.SecretStore
 	TierResolver            servers.TierResolverFunc
@@ -137,6 +138,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 		deps.Logger.InfoContext(ctx, "Creating cluster catalog items server")
 		clusterCatalogItemsServer, err := servers.NewClusterCatalogItemsServer().
 			SetLogger(deps.Logger).
+			SetProvider(deps.BillingProvider).
 			SetAttributionLogic(deps.PublicAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
@@ -151,6 +153,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 		deps.Logger.InfoContext(ctx, "Creating compute instance catalog items server")
 		computeInstanceCatalogItemsServer, err := servers.NewComputeInstanceCatalogItemsServer().
 			SetLogger(deps.Logger).
+			SetProvider(deps.BillingProvider).
 			SetAttributionLogic(deps.PublicAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
