@@ -230,6 +230,40 @@ func (s *PrivateTenantBillingAssignmentsServer) Get(ctx context.Context,
 	}.Build(), nil
 }
 
+// GetActiveBillingAssignment returns the token for a tenant's current CONNECTED assignment to an ACTIVE account.
+func (s *PrivateTenantBillingAssignmentsServer) GetActiveBillingAssignment(ctx context.Context,
+	request *privatev1.TenantBillingAssignmentsGetActiveBillingAssignmentRequest) (
+	response *privatev1.TenantBillingAssignmentsGetActiveBillingAssignmentResponse, err error) {
+	tx, err := database.TxFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.ReportError(&err)
+
+	tenantID := request.GetTenantId()
+	if tenantID == "" {
+		return nil, status.Error(codes.InvalidArgument, "tenant_id is required")
+	}
+	assignment, account, err := connectedActiveAssignmentAccount(ctx, s.bindings, s.accounts, tenantID)
+	if err != nil {
+		if errors.Is(err, errAssignChanged) {
+			return nil, status.Error(codes.Aborted, "active billing assignment changed; retry")
+		}
+		s.logger.ErrorContext(ctx, "Failed to read active billing assignment", slog.Any("error", err))
+		return nil, status.Error(codes.Internal, "failed to read active billing assignment")
+	}
+	if assignment == nil || account == nil || assignmentAccountState(account) != billing.AccountActive {
+		return nil, status.Error(codes.NotFound, "connected billing assignment not found")
+	}
+	externalBillingAccountID := account.GetStatus().GetExternalBillingAccountId()
+	if externalBillingAccountID == "" {
+		return nil, status.Error(codes.NotFound, "connected billing assignment not found")
+	}
+	return privatev1.TenantBillingAssignmentsGetActiveBillingAssignmentResponse_builder{
+		ExternalBillingAccountId: externalBillingAccountID,
+	}.Build(), nil
+}
+
 // listAssignments owns every assignment list query. Visibility handles finite sets, but cannot express
 // complements. Add their trusted predicate here, before the DAO counts or pages, and parenthesize the caller
 // expression so an OR can only narrow scope. Do not return a query builder that could replace this constraint.
@@ -417,7 +451,7 @@ func (s *PrivateTenantBillingAssignmentsServer) assignmentSnapshot(
 		}
 		snapshot.previous = previous.GetObject()
 	}
-	active, err := s.activeTenantAssignments(ctx, in.TenantID)
+	active, err := activeTenantAssignments(ctx, s.bindings, in.TenantID)
 	if err != nil {
 		return snapshot, err
 	}
@@ -573,11 +607,12 @@ func (s *PrivateTenantBillingAssignmentsServer) Signal(ctx context.Context,
 	return &privatev1.TenantBillingAssignmentsSignalResponse{}, nil
 }
 
-// activeTenantAssignments reads the tenant's zero or one active assignment across all scopes.
-func (s *PrivateTenantBillingAssignmentsServer) activeTenantAssignments(ctx context.Context,
+// activeTenantAssignments reads the tenant's zero or one active assignment across all scopes. bindings must be
+// the inventory-visibility assignment DAO, so a foreign current assignment is still detected.
+func activeTenantAssignments(ctx context.Context, bindings *dao.GenericDAO[*privatev1.TenantBillingAssignment],
 	tenantID string,
 ) ([]*privatev1.TenantBillingAssignment, error) {
-	page, err := s.bindings.List().SetLimit(1).SetFilter(fmt.Sprintf(
+	page, err := bindings.List().SetLimit(1).SetFilter(fmt.Sprintf(
 		"this.metadata.tenant == %q && !has(this.status.effective_to_timestamp)", tenantID)).Do(ctx)
 	if err != nil {
 		return nil, err
@@ -588,6 +623,38 @@ func (s *PrivateTenantBillingAssignmentsServer) activeTenantAssignments(ctx cont
 		return nil, errAssignChanged
 	}
 	return items, nil
+}
+
+func connectedActiveAssignmentAccount(ctx context.Context,
+	bindings *dao.GenericDAO[*privatev1.TenantBillingAssignment],
+	accounts *dao.GenericDAO[*privatev1.BillingAccount], tenantID string,
+) (*privatev1.TenantBillingAssignment, *privatev1.BillingAccount, error) {
+	assignments, err := activeTenantAssignments(ctx, bindings, tenantID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(assignments) != 1 || !billingResourceLive(assignments[0].GetMetadata()) ||
+		assignments[0].GetStatus().GetConnectionState() !=
+			privatev1.TenantBillingAssignmentConnectionState_TENANT_BILLING_ASSIGNMENT_CONNECTION_STATE_CONNECTED {
+		return nil, nil, nil
+	}
+	accountID := assignments[0].GetSpec().GetBillingAccount().GetId()
+	if accountID == "" {
+		return nil, nil, nil
+	}
+	stored, err := accounts.Get().SetId(accountID).Do(ctx)
+	if err != nil {
+		var missing *dao.ErrNotFound
+		if errors.As(err, &missing) {
+			return nil, nil, nil
+		}
+		return nil, nil, err
+	}
+	account := stored.GetObject()
+	if !billingResourceLive(account.GetMetadata()) {
+		return nil, nil, nil
+	}
+	return assignments[0], account, nil
 }
 
 // rejectIfAccountAlreadyBound fails with ACCOUNT_ALREADY_BOUND when accountID already has an active assignment.
