@@ -26,8 +26,15 @@ const tenantBillingAssignmentUpdateRequest = (object: TenantBillingAssignmentIni
   updateMask: { paths: [...TENANT_BILLING_ASSIGNMENT_UPDATE_MASK] },
 });
 
-export const useBillingProviderStatus = () => {
-  const query = useGetResource(BillingProviderStatuses, {}, { refetchInterval: false });
+export const useBillingProviderStatus = (options: { enabled?: boolean } = {}) => {
+  const query = useGetResource(
+    BillingProviderStatuses,
+    {},
+    {
+      enabled: options.enabled ?? true,
+      refetchInterval: false,
+    },
+  );
   return { ...query, data: query.data?.object };
 };
 
