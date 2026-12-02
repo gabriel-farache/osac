@@ -1218,6 +1218,39 @@ var _ = Describe("OPA Authorization Evaluator", func() {
 		)
 	})
 
+	Describe("metering active billing assignment authorization", func() {
+		const method = "/osac.private.v1.TenantBillingAssignments/GetActiveBillingAssignment"
+
+		DescribeTable("allows only the metering OAuth identity to read the active assignment",
+			func(ctx context.Context, identity *AuthContext, requestMethod string, allowed bool) {
+				evaluator, err := NewEvaluator().AddEmergencyServiceAccounts([]string{}).Build()
+				Expect(err).NotTo(HaveOccurred())
+				decision, err := evaluator.Evaluate(ctx, identity, requestMethod)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(decision.Allowed).To(Equal(allowed))
+			},
+			Entry("dedicated metering client", &AuthContext{
+				Username: "service-account-osac-metering", AuthMethod: "jwt", AuthorizedParty: "osac-metering",
+			}, method, true),
+			Entry("different OAuth client", &AuthContext{
+				Username: "service-account-osac-metering", AuthMethod: "jwt", AuthorizedParty: "osac-controller",
+			}, method, false),
+			Entry("different subject", &AuthContext{
+				Username: "another-client", AuthMethod: "jwt", AuthorizedParty: "osac-metering",
+			}, method, false),
+			Entry("platform administrator", &AuthContext{
+				Username: "service-account-osac-admin", AuthMethod: "jwt",
+			}, method, false),
+			Entry("cloud provider administrator", &AuthContext{
+				Username: "provider-admin", AuthMethod: "jwt",
+				RealmAccess: map[string]any{"roles": []any{"cloud-provider-admin"}},
+			}, method, false),
+			Entry("metering identity on another private method", &AuthContext{
+				Username: "service-account-osac-metering", AuthMethod: "jwt", AuthorizedParty: "osac-metering",
+			}, "/osac.private.v1.TenantBillingAssignments/List", false),
+		)
+	})
+
 	Describe("billing authorization is admin-only", func() {
 		const cloudProviderAdminRole = "cloud-provider-admin"
 

@@ -17,6 +17,20 @@ import rego.v1
 
 default allow := false
 
+metering_assignment_read_method := "/osac.private.v1.TenantBillingAssignments/GetActiveBillingAssignment"
+
+# The metering OAuth client is a single-method principal, not a general client or administrator.
+is_metering_service if {
+  input.auth.identity.authnMethod == "jwt"
+  input.auth.identity.username == "service-account-osac-metering"
+  input.auth.identity.azp == "osac-metering"
+}
+
+allow if {
+  is_metering_service
+  grpc_method == metering_assignment_read_method
+}
+
 # Tokens issued to the dedicated AAP client use only the Secret read grant.
 is_aap_secret_reader_client if {
   input.auth.identity.authnMethod == "jwt"
@@ -54,6 +68,7 @@ is_managed_service_account_valid if {
 is_legacy_principal if {
   not is_managed_service_account_candidate
   not is_aap_secret_reader_client
+  not is_metering_service
 }
 
 allow if {
@@ -708,6 +723,7 @@ legacy_allow if {
 # Allow everything to admins:
 legacy_allow if {
   is_admin
+  grpc_method != metering_assignment_read_method
 }
 
 # The CSI driver identity may only manage volumes through the private Volume API
