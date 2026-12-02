@@ -349,6 +349,7 @@ client_permission_methods := {
     "/osac.public.v1.ComputeInstances/Get",
     "/osac.public.v1.ComputeInstances/List",
     "/osac.public.v1.ComputeInstances/Update",
+    "/osac.public.v1.PriceEstimates/Create",
     "/osac.public.v1.DiskImages/Create",
     "/osac.public.v1.DiskImages/Delete",
     "/osac.public.v1.DiskImages/Get",
