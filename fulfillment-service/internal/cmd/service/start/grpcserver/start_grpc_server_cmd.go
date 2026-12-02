@@ -617,7 +617,7 @@ func (c *runnerContext) run(cmd *cobra.Command, argv []string) error { //nolint:
 	// an account that cannot be resolved.
 	billingAvailabilityInterceptor := servers.NewBillingAvailabilityInterceptor(
 		billingProvider,
-		billingAssignmentMethods()...,
+		billingAvailabilityMethods()...,
 	)
 
 	// Prepare the transactions manager:
@@ -756,7 +756,8 @@ func (c *runnerContext) run(cmd *cobra.Command, argv []string) error { //nolint:
 	// filterable-resource-exempt: singleton status read, no List RPC or CEL filter field
 	privatev1.RegisterBillingProviderStatusesServer(grpcServer, privateBillingProviderStatusesServer)
 
-	if err := registerBillingResourceServers(ctx, grpcServer, c.logger, billingProvider); err != nil {
+	if err := registerBillingResourceServers(ctx, grpcServer, c.logger, billingProvider,
+		tenancyLogic, metricsRegisterer); err != nil {
 		return err
 	}
 	// Create the catalog pricing inputs servers:

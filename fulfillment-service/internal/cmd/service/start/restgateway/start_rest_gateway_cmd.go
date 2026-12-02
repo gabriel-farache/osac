@@ -329,6 +329,7 @@ func buildHandlerList() []handlerRegistrar {
 		publicv1.RegisterStorageTiersHandler,
 		publicv1.RegisterVolumesHandler,
 		publicv1.RegisterSelfSubjectAccessReviewsHandler,
+		publicv1.RegisterPriceEstimatesHandler,
 		// Quota:
 		publicv1.RegisterQuotaLimitsHandler,
 		publicv1.RegisterQuotaThresholdsHandler,
@@ -342,6 +343,7 @@ func buildHandlerList() []handlerRegistrar {
 		privatev1.RegisterTenantBillingAssignmentsHandler,
 		privatev1.RegisterCatalogPricingInputsHandler,
 		privatev1.RegisterProviderRateCardItemsHandler,
+		privatev1.RegisterPriceEstimatesHandler,
 		privatev1.RegisterEventsHandler,
 		privatev1.RegisterHubsHandler,
 		privatev1.RegisterNetworkClassesHandler,
