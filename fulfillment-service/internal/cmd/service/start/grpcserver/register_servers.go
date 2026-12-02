@@ -26,6 +26,7 @@ import (
 	"github.com/osac-project/osac/fulfillment-service/internal/auth"
 	"github.com/osac-project/osac/fulfillment-service/internal/authz/catalog"
 	"github.com/osac-project/osac/fulfillment-service/internal/billing"
+	"github.com/osac-project/osac/fulfillment-service/internal/billing/pricing"
 	"github.com/osac-project/osac/fulfillment-service/internal/database/dao"
 	"github.com/osac-project/osac/fulfillment-service/internal/references"
 	"github.com/osac-project/osac/fulfillment-service/internal/servers"
@@ -43,6 +44,7 @@ type ResourceServerDeps struct {
 	PublicAttributionLogic  auth.AttributionLogic
 	TenancyLogic            auth.TenancyLogic
 	MetricsRegisterer       prometheus.Registerer
+	BillingProvider         *billing.Provider
 	HubScheme               *runtime.Scheme
 	SecretStore             vault.SecretStore
 	TierResolver            servers.TierResolverFunc
@@ -107,6 +109,11 @@ func registerBillingResourceServers(ctx context.Context, registrar grpc.ServiceR
 // same code path.
 func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistrar, //nolint:gocyclo
 	deps ResourceServerDeps) (*ResourceServers, error) {
+	catalogPricer, err := pricing.NewCatalogPricer(pricing.CatalogOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create catalog pricer: %w", err)
+	}
+
 	// CaaS: public cluster templates and catalog items
 	if deps.Services.CaaS {
 		deps.Logger.InfoContext(ctx, "Creating cluster templates server")
@@ -137,6 +144,8 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 		deps.Logger.InfoContext(ctx, "Creating cluster catalog items server")
 		clusterCatalogItemsServer, err := servers.NewClusterCatalogItemsServer().
 			SetLogger(deps.Logger).
+			SetProvider(deps.BillingProvider).
+			SetCatalogPricer(catalogPricer).
 			SetAttributionLogic(deps.PublicAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
@@ -151,6 +160,8 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 		deps.Logger.InfoContext(ctx, "Creating compute instance catalog items server")
 		computeInstanceCatalogItemsServer, err := servers.NewComputeInstanceCatalogItemsServer().
 			SetLogger(deps.Logger).
+			SetProvider(deps.BillingProvider).
+			SetCatalogPricer(catalogPricer).
 			SetAttributionLogic(deps.PublicAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
