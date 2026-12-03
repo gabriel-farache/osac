@@ -4,9 +4,12 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import type { TenantBillingAssignment } from '@osac/types/private';
 
 import { isCurrentAssignment } from './billingAssignment';
-import { tenantBillingAssignmentStateLabel } from '../../api/v1/billing-account';
+import { billingAssignmentStatusLabel } from './billingStatusLabel';
 import { useTranslation } from '../../hooks/useTranslation';
 import { Timestamp } from '../Primitives/Timestamp';
+import ResourceLink from '../Resource/ResourceLink';
+import { ResourceStatusLabel } from '../Resource/ResourceStatusLabel';
+import { TENANTS_LIST_PATH } from '../Tenant/routes';
 
 interface BillingAssignmentsTableProps {
   assignments: TenantBillingAssignment[];
@@ -50,12 +53,24 @@ const BillingAssignmentsTable = ({
           const isCurrent = isCurrentAssignment(assignment);
           return (
             <Tr key={assignment.id}>
-              <Td dataLabel={columns.tenant}>{tenantNames.get(tenantId) || tenantId || '—'}</Td>
+              <Td dataLabel={columns.tenant}>
+                {tenantId ? (
+                  <ResourceLink
+                    basePath={TENANTS_LIST_PATH}
+                    id={tenantId}
+                    name={tenantNames.get(tenantId) || tenantId}
+                  />
+                ) : (
+                  '—'
+                )}
+              </Td>
               <Td dataLabel={columns.account}>
                 {accountNames.get(assignment.spec?.billingAccount?.id ?? '') || '—'}
               </Td>
               <Td dataLabel={columns.state}>
-                {tenantBillingAssignmentStateLabel(status?.connectionState, t)}
+                <ResourceStatusLabel
+                  {...billingAssignmentStatusLabel(status?.connectionState, t)}
+                />
               </Td>
               <Td dataLabel={columns.from}>
                 <Timestamp value={status?.effectiveFromTimestamp} />

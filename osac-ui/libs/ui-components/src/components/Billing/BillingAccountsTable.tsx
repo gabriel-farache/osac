@@ -2,9 +2,10 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
 import type { BillingAccount } from '@osac/types/private';
 
-import { billingAccountAvailabilityLabel } from '../../api/v1/billing-account';
+import { billingAccountStatusLabel } from './billingStatusLabel';
 import { useTranslation } from '../../hooks/useTranslation';
 import { Timestamp } from '../Primitives/Timestamp';
+import { ResourceStatusLabel } from '../Resource/ResourceStatusLabel';
 
 interface BillingAccountsTableProps {
   accounts: BillingAccount[];
@@ -35,11 +36,13 @@ const BillingAccountsTable = ({ accounts, linkedAccountIds }: BillingAccountsTab
           <Tr key={account.id}>
             <Td dataLabel={columns.account}>{account.status?.displayName || '—'}</Td>
             <Td dataLabel={columns.status}>
-              {billingAccountAvailabilityLabel(
-                account.status?.state,
-                linkedAccountIds.has(account.id),
-                t,
-              ) ?? t('Active')}
+              <ResourceStatusLabel
+                {...billingAccountStatusLabel(
+                  account.status?.state,
+                  linkedAccountIds.has(account.id),
+                  t,
+                )}
+              />
             </Td>
             <Td dataLabel={columns.currency}>
               {account.status?.baseCurrency || t('Not provided')}

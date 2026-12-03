@@ -273,6 +273,13 @@ describe('BillingPage', () => {
       within(table).getByRole('cell', { name: 'Billing account state unknown' }),
     ).toBeInTheDocument();
     expect(within(table).getAllByRole('row')).toHaveLength(6);
+    expect(screen.getByText('Active').closest('.pf-v6-c-label')).toHaveClass('pf-m-green');
+    expect(screen.getByText('Billing account inactive').closest('.pf-v6-c-label')).toHaveClass(
+      'pf-m-red',
+    );
+    expect(
+      screen.getByText('Billing account state unknown').closest('.pf-v6-c-label'),
+    ).not.toHaveClass('pf-m-green', 'pf-m-red');
   });
 
   it('shows an explicit not-provided label when the base currency is empty', async () => {
@@ -449,6 +456,18 @@ describe('BillingPage', () => {
     expect(within(rows[1]).getByRole('cell', { name: 'Alpha tenant' })).toBeInTheDocument();
     expect(within(rows[2]).getByRole('cell', { name: 'Beta tenant' })).toBeInTheDocument();
     expect(within(rows[3]).getByRole('cell', { name: 'tenant-c' })).toBeInTheDocument();
+    expect(within(rows[1]).getByRole('link', { name: 'Alpha tenant' })).toHaveAttribute(
+      'href',
+      '/admin/tenants/tenant-a',
+    );
+    expect(within(rows[2]).getByRole('link', { name: 'Beta tenant' })).toHaveAttribute(
+      'href',
+      '/admin/tenants/tenant-b',
+    );
+    expect(within(rows[3]).getByRole('link', { name: 'tenant-c' })).toHaveAttribute(
+      'href',
+      '/admin/tenants/tenant-c',
+    );
     expect(within(rows[1]).getByRole('button', { name: 'Reassign' })).toBeInTheDocument();
     expect(within(rows[3]).queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
   });
