@@ -39,9 +39,12 @@ export const billingAccountSelectOptions = (
     const alreadyLinked = linkedAccountIds.has(account.id);
     const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);
     const displayName = billingAccountNameLabel(account.status?.displayName, t);
+    const accountLabel = account.status?.accountNumber
+      ? `${displayName} (${account.status.accountNumber})`
+      : displayName;
     return {
       value: account.id,
-      label: availability ? `${displayName} — ${availability}` : displayName,
+      label: availability ? `${accountLabel} — ${availability}` : accountLabel,
       description: availability,
       isDisabled: !isBillingAccountSelectable(account.status?.state, alreadyLinked),
     };

@@ -1,7 +1,7 @@
 import { Button } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
-import type { TenantBillingAssignment } from '@osac/types/private';
+import type { BillingAccount, TenantBillingAssignment } from '@osac/types/private';
 
 import { isCurrentAssignment } from './billingAssignment';
 import { billingAssignmentStatusLabel } from './billingStatusLabel';
@@ -14,6 +14,7 @@ import { TENANTS_LIST_PATH } from '../Tenant/routes';
 interface BillingAssignmentsTableProps {
   assignments: TenantBillingAssignment[];
   accountNames: ReadonlyMap<string, string>;
+  accountsById: ReadonlyMap<string, BillingAccount>;
   tenantNames: ReadonlyMap<string, string>;
   onReassign: (assignment: TenantBillingAssignment) => void;
 }
@@ -21,6 +22,7 @@ interface BillingAssignmentsTableProps {
 const BillingAssignmentsTable = ({
   assignments,
   accountNames,
+  accountsById,
   tenantNames,
   onReassign,
 }: BillingAssignmentsTableProps) => {
@@ -28,6 +30,7 @@ const BillingAssignmentsTable = ({
   const columns = {
     tenant: t('Linked tenant'),
     account: t('Billing account'),
+    accountNumber: t('Account number'),
     state: t('Assignment state'),
     from: t('Effective from'),
     to: t('Effective to'),
@@ -40,6 +43,7 @@ const BillingAssignmentsTable = ({
         <Tr>
           <Th>{columns.tenant}</Th>
           <Th>{columns.account}</Th>
+          <Th>{columns.accountNumber}</Th>
           <Th>{columns.state}</Th>
           <Th>{columns.from}</Th>
           <Th>{columns.to}</Th>
@@ -50,6 +54,7 @@ const BillingAssignmentsTable = ({
         {assignments.map((assignment) => {
           const status = assignment.status;
           const tenantId = assignment.metadata?.tenant ?? '';
+          const accountId = assignment.spec?.billingAccount?.id ?? '';
           const isCurrent = isCurrentAssignment(assignment);
           return (
             <Tr key={assignment.id}>
@@ -64,8 +69,9 @@ const BillingAssignmentsTable = ({
                   '—'
                 )}
               </Td>
-              <Td dataLabel={columns.account}>
-                {accountNames.get(assignment.spec?.billingAccount?.id ?? '') || '—'}
+              <Td dataLabel={columns.account}>{accountNames.get(accountId) || '—'}</Td>
+              <Td dataLabel={columns.accountNumber}>
+                {accountsById.get(accountId)?.status?.accountNumber || '—'}
               </Td>
               <Td dataLabel={columns.state}>
                 <ResourceStatusLabel

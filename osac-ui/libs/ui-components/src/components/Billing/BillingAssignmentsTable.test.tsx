@@ -3,6 +3,8 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  type BillingAccount,
+  BillingAccountSchema,
   TenantBillingAssignmentConnectionState,
   TenantBillingAssignmentSchema,
 } from '@osac/types/private';
@@ -15,22 +17,30 @@ const assignment = (
   id: string,
   tenant: string | undefined,
   connectionState: TenantBillingAssignmentConnectionState,
+  accountId = 'acct-1',
 ) =>
   create(TenantBillingAssignmentSchema, {
     id,
     metadata: { name: `${id}-billing`, tenant },
-    spec: { billingAccount: { id: 'acct-1' } },
+    spec: { billingAccount: { id: accountId } },
     status: { connectionState },
   });
+
+const accountWithNumber = create(BillingAccountSchema, {
+  id: 'acct-1',
+  status: { accountNumber: 'ACC-123' },
+});
 
 const renderTable = (
   assignments: ReturnType<typeof assignment>[],
   tenantNames = new Map<string, string>(),
+  accountsById: ReadonlyMap<string, BillingAccount> = new Map([['acct-1', accountWithNumber]]),
 ) =>
   renderWithProviders(
     <BillingAssignmentsTable
       assignments={assignments}
       accountNames={new Map([['acct-1', 'Production account']])}
+      accountsById={accountsById}
       tenantNames={tenantNames}
       onReassign={vi.fn()}
     />,
@@ -64,6 +74,28 @@ describe('BillingAssignmentsTable', () => {
     const [tenantCell] = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
     expect(tenantCell).toHaveTextContent('—');
     expect(within(table).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('shows the provider account number and a dash when it is unavailable', () => {
+    renderTable(
+      [
+        assignment('a1', 'tenant-a', TenantBillingAssignmentConnectionState.CONNECTED),
+        assignment(
+          'a2',
+          'tenant-b',
+          TenantBillingAssignmentConnectionState.CONNECTED,
+          'acct-without-number',
+        ),
+      ],
+      new Map(),
+      new Map([['acct-1', accountWithNumber]]),
+    );
+
+    const table = screen.getByRole('grid', { name: 'Linked OSAC tenants' });
+    expect(within(table).getByRole('columnheader', { name: 'Account number' })).toBeInTheDocument();
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-123');
+    expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');
   });
 
   it.each([

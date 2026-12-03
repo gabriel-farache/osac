@@ -74,6 +74,7 @@ const BillingLinkedTenantsSection = ({
           <BillingAssignmentsTable
             assignments={assignments}
             accountNames={accountNames}
+            accountsById={accountsById}
             tenantNames={tenantNames}
             onReassign={onReassign}
           />

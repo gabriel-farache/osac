@@ -1,4 +1,5 @@
 {
+  "(opens in a new tab)": "(opens in a new tab)",
   "{{available}} available": "{{available}} available",
   "{{available}} of {{capacity}} available": "{{available}} of {{capacity}} available",
   "{{cores}} vCPU": "{{cores}} vCPU",
@@ -35,6 +36,7 @@
   "Access Mode": "Access Mode",
   "Account balances are not shown in OSAC": "Account balances are not shown in OSAC",
   "Account menu": "Account menu",
+  "Account number": "Account number",
   "Account status comes from {{provider}}. Linked tenants are {{provider}} accounts with an External ID set for OSAC.": "Account status comes from {{provider}}. Linked tenants are {{provider}} accounts with an External ID set for OSAC.",
   "Actions": "Actions",
   "Actions for {{name}}": "Actions for {{name}}",
@@ -950,6 +952,7 @@
   "One string (token, password, license key)": "One string (token, password, license key)",
   "Only ready virtual networks are listed.": "Only ready virtual networks are listed.",
   "Opaque": "Opaque",
+  "Open {{provider}}": "Open {{provider}}",
   "Open console": "Open console",
   "OpenID Connect (OIDC)": "OpenID Connect (OIDC)",
   "OpenShift {{max}} or earlier": "OpenShift {{max}} or earlier",

@@ -24,12 +24,14 @@ interface TenantBillingStepProps {
   mode: TenantBillingStepMode;
   providerKey?: string;
   providerName?: string;
+  consoleUrl?: string;
 }
 
 const TenantBillingStep = ({
   mode,
   providerKey = '',
   providerName = '',
+  consoleUrl,
 }: TenantBillingStepProps) => {
   const { t } = useTranslation();
   const { values, setFieldValue } = useFormikContext<TenantValues>();
@@ -148,8 +150,10 @@ const TenantBillingStep = ({
           <StackItem>
             <LinkBillingAccountFields
               providerOptions={[{ value: providerKey, label: providerName }]}
+              providerKey={providerKey}
               options={accountOptions}
               providerName={providerName}
+              consoleUrl={consoleUrl}
               isLoading={isLoading}
               hasLoadError={hasLoadError}
               isEmpty={isEmpty}

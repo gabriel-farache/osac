@@ -8,12 +8,15 @@ import {
 } from '@patternfly/react-core';
 
 import { useTranslation } from '../../../../hooks/useTranslation';
+import BillingProviderConsoleLink from '../../../Billing/BillingProviderConsoleLink';
 import { SelectField, type SelectFieldOption } from '../../../Form/SelectField';
 
 interface LinkBillingAccountFieldsProps {
   providerOptions: SelectFieldOption[];
+  providerKey: string;
   options: SelectFieldOption[];
   providerName: string;
+  consoleUrl?: string;
   isLoading: boolean;
   hasLoadError: boolean;
   isEmpty: boolean;
@@ -23,8 +26,10 @@ interface LinkBillingAccountFieldsProps {
 
 const LinkBillingAccountFields = ({
   providerOptions,
+  providerKey,
   options,
   providerName,
+  consoleUrl,
   isLoading,
   hasLoadError,
   isEmpty,
@@ -47,6 +52,14 @@ const LinkBillingAccountFields = ({
             provider: providerName,
           })}
         />
+        {!hasLoadError && (
+          <BillingProviderConsoleLink
+            providerKey={providerKey}
+            consoleUrl={consoleUrl}
+            variant="link"
+            isSmall
+          />
+        )}
       </StackItem>
       <StackItem>
         <SelectField

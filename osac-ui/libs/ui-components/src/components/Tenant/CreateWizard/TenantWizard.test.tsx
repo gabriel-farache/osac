@@ -282,6 +282,7 @@ describe('TenantWizard billing registration', () => {
     await goToCreateBillingStep(user);
 
     expect(screen.getByRole('textbox', { name: 'External billing ID' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
     expect(
       screen.queryByText('Optional. Not checked against the platform.'),
     ).not.toBeInTheDocument();
@@ -307,6 +308,7 @@ describe('TenantWizard billing registration', () => {
 
     expect(screen.getByText('Optional. Not checked against the platform.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Billing provider' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
     await changeBillingId(user, 'A00078421');
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
@@ -322,7 +324,12 @@ describe('TenantWizard billing registration', () => {
 
   it('shows the billing provider above the account list, preselected with its only option', async () => {
     const { user } = renderCreateWizard({
-      onBillingProviderStatusGet: () => availableBillingStatus,
+      onBillingProviderStatusGet: () => ({
+        object: {
+          ...availableBillingStatus.object,
+          consoleUrl: 'https://billing.example.com/home',
+        },
+      }),
       onBillingAccountsList: () => ({ items: [activeAccount('account-1', 'Sample account')] }),
       onTenantBillingAssignmentsList: () => ({ items: [] }),
     });
@@ -337,11 +344,35 @@ describe('TenantWizard billing registration', () => {
     expect(
       screen.getByText('Link an existing M360 billing account to this tenant.'),
     ).toBeInTheDocument();
+    const consoleLink = screen.getByRole('link', { name: 'Open M360 (opens in a new tab)' });
+    expect(consoleLink).toHaveAttribute('href', 'https://billing.example.com/home');
+    expect(consoleLink).toHaveAttribute('target', '_blank');
+    expect(consoleLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(
+      consoleLink.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     await user.click(provider);
     expect(screen.getAllByRole('option')).toHaveLength(1);
     expect(screen.getByRole('option', { name: 'M360' })).toBeInTheDocument();
   });
+
+  it.each([undefined, 'http://billing.example.com'])(
+    'hides a missing or unsafe provider link (%s)',
+    async (consoleUrl) => {
+      const { user } = renderCreateWizard({
+        onBillingProviderStatusGet: () => ({
+          object: { ...availableBillingStatus.object, consoleUrl },
+        }),
+        onBillingAccountsList: () => ({ items: [activeAccount('account-1', 'Sample account')] }),
+        onTenantBillingAssignmentsList: () => ({ items: [] }),
+      });
+
+      await goToCreateBillingStep(user);
+      expect(screen.getByRole('button', { name: 'Billing provider' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
+    },
+  );
 
   it('does not send a typed free-text ID when an account is linked', async () => {
     const onTenantCreate = vi.fn(
@@ -561,6 +592,7 @@ describe('TenantWizard billing registration', () => {
         'Could not load billing accounts. Try again, or choose Set up billing later.',
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
     expect(screen.queryByText('private account response')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
@@ -667,6 +699,7 @@ describe('TenantWizard billing registration', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText('private status error')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
     await changeBillingId(user, 'A00078421');
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Set up billing later')).toBeInTheDocument();

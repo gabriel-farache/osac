@@ -36,8 +36,13 @@ const observed = timestampFromDate(new Date('2026-11-01T10:00:00Z'));
 const assignedFrom = timestampFromDate(new Date('2026-10-01T00:00:00Z'));
 const assignedTo = timestampFromDate(new Date('2026-10-15T00:00:00Z'));
 
-const providerStatus = (state: BillingProviderState, providerKey = 'm360') =>
-  create(BillingProviderStatusSchema, { state, providerKey, message: RAW_PROVIDER_TEXT });
+const providerStatus = (state: BillingProviderState, providerKey = 'm360', consoleUrl?: string) =>
+  create(BillingProviderStatusSchema, {
+    state,
+    providerKey,
+    message: RAW_PROVIDER_TEXT,
+    consoleUrl,
+  });
 
 const accounts = [
   create(BillingAccountSchema, {
@@ -147,6 +152,7 @@ const accountWithExternalBillingAccountId = (account: (typeof accounts)[number])
     },
     status: {
       displayName: account.status?.displayName,
+      accountNumber: account.status?.accountNumber,
       baseCurrency: account.status?.baseCurrency,
       state: account.status?.state,
       stateObservationTimestamp: account.status?.stateObservationTimestamp,
@@ -190,7 +196,11 @@ const renderBillingPage = (
         calls.status += 1;
         return (
           overrides.onBillingProviderStatusGet?.() ?? {
-            object: providerStatus(BillingProviderState.AVAILABLE),
+            object: providerStatus(
+              BillingProviderState.AVAILABLE,
+              'm360',
+              'https://billing.example.com/accounts',
+            ),
           }
         );
       },
@@ -253,6 +263,31 @@ const remediationPanel = () =>
   screen.getByRole('region', { name: 'Billing assignment remediation' });
 
 describe('BillingPage', () => {
+  it('renders the safe provider console link in the page header', async () => {
+    renderBillingPage();
+
+    const link = await screen.findByRole('link', {
+      name: 'Open M360 (opens in a new tab)',
+    });
+    expect(link).toHaveAttribute('href', 'https://billing.example.com/accounts');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['unsafe', 'javascript:alert(1)'],
+  ])('does not render a %s provider console URL', async (_description, consoleUrl) => {
+    renderBillingPage({
+      onBillingProviderStatusGet: () => ({
+        object: providerStatus(BillingProviderState.AVAILABLE, 'm360', consoleUrl),
+      }),
+    });
+
+    await screen.findByRole('grid', { name: 'Billing accounts' });
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
+  });
+
   it('renders the provider intro, the balance notice, and summary counts when billing is available', async () => {
     renderBillingPage();
 
@@ -310,7 +345,53 @@ describe('BillingPage', () => {
     const table = await screen.findByRole('grid', { name: 'Billing accounts' });
     expect(within(table).getByRole('columnheader', { name: 'External ID' })).toBeInTheDocument();
     expect(within(table).getByRole('cell', { name: EXTERNAL_ID })).toBeInTheDocument();
-    expect(within(table).getAllByRole('cell', { name: '—' })).toHaveLength(4);
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).getAllByRole('cell')[1].textContent)).toEqual([
+      EXTERNAL_ID,
+      '—',
+      '—',
+      '—',
+      '—',
+    ]);
+  });
+
+  it('shows provider account numbers in the accounts and linked-tenants tables', async () => {
+    renderBillingPage({
+      onBillingAccountsList: () => ({
+        items: accounts.map((account) =>
+          create(BillingAccountSchema, {
+            id: account.id,
+            status: {
+              displayName: account.status?.displayName,
+              baseCurrency: account.status?.baseCurrency,
+              state: account.status?.state,
+              stateObservationTimestamp: account.status?.stateObservationTimestamp,
+              externalBillingAccountId: account.status?.externalBillingAccountId,
+              accountNumber:
+                account.id === 'acct-active'
+                  ? 'ACC-001'
+                  : account.id === 'acct-linked'
+                    ? 'ACC-002'
+                    : undefined,
+            },
+          }),
+        ),
+      }),
+    });
+
+    const table = await screen.findByRole('grid', { name: 'Billing accounts' });
+    expect(within(table).getByRole('columnheader', { name: 'Account number' })).toBeInTheDocument();
+    const accountRows = within(table).getAllByRole('row').slice(1);
+    expect(within(accountRows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-001');
+    expect(within(accountRows[2]).getAllByRole('cell')[2]).toHaveTextContent('—');
+
+    const linkedTenants = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
+    expect(
+      within(linkedTenants).getByRole('columnheader', { name: 'Account number' }),
+    ).toBeInTheDocument();
+    const linkedRows = within(linkedTenants).getAllByRole('row').slice(1);
+    expect(within(linkedRows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-002');
+    expect(within(linkedRows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');
   });
 
   it('labels an account without a provider name explicitly in the table and account options', async () => {
@@ -400,6 +481,7 @@ describe('BillingPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
     expect(calls.status).toBe(1);
     expect(calls.accounts).toBe(0);
     expect(calls.assignments).toBe(0);
@@ -409,12 +491,17 @@ describe('BillingPage', () => {
   it('shows a provider warning without the raw provider message when the provider is unavailable', async () => {
     renderBillingPage({
       onBillingProviderStatusGet: () => ({
-        object: providerStatus(BillingProviderState.UNAVAILABLE),
+        object: providerStatus(
+          BillingProviderState.UNAVAILABLE,
+          'm360',
+          'https://billing.example.com/accounts',
+        ),
       }),
     });
 
     expect(await screen.findByText('Billing provider unavailable')).toBeInTheDocument();
     expect(screen.queryByText(RAW_PROVIDER_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
   });
 
   it('shows an empty state when no accounts are discovered', async () => {
@@ -438,6 +525,7 @@ describe('BillingPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Reason code: BILLING_PROVIDER_UNAVAILABLE')).toBeInTheDocument();
     expect(screen.queryByText(RAW_PROVIDER_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
   });
 
   it('uses a generic explanation and no code for unlisted failures', async () => {
@@ -465,6 +553,7 @@ describe('BillingPage', () => {
       await screen.findByRole('heading', { name: 'Could not check billing status' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(RAW_PROVIDER_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
   });
 
   it('shows the unauthorized state when the server denies billing access', async () => {

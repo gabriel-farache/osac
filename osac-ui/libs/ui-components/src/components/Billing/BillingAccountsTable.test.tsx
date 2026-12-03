@@ -1,0 +1,34 @@
+import { create } from '@bufbuild/protobuf';
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { BillingAccountSchema, BillingAccountState } from '@osac/types/private';
+
+import BillingAccountsTable from './BillingAccountsTable';
+import { renderWithProviders } from '../../test-utils/TestProviders';
+
+describe('BillingAccountsTable', () => {
+  it('shows account numbers and a dash when a number is unavailable', () => {
+    const accounts = [
+      create(BillingAccountSchema, {
+        id: 'account-with-number',
+        status: {
+          displayName: 'Named account',
+          state: BillingAccountState.ACTIVE,
+          accountNumber: 'ACC-123',
+        },
+      }),
+      create(BillingAccountSchema, {
+        id: 'account-without-number',
+        status: { displayName: 'Another account', state: BillingAccountState.ACTIVE },
+      }),
+    ];
+    renderWithProviders(<BillingAccountsTable accounts={accounts} linkedAccountIds={new Set()} />);
+
+    const table = screen.getByRole('grid', { name: 'Billing accounts' });
+    expect(within(table).getByRole('columnheader', { name: 'Account number' })).toBeInTheDocument();
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-123');
+    expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');
+  });
+});
