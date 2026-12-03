@@ -1,4 +1,6 @@
-import { Card, CardBody, CardTitle, Gallery, GalleryItem } from '@patternfly/react-core';
+import { Card, CardBody, CardTitle, Flex, FlexItem, Grid, GridItem } from '@patternfly/react-core';
+import CheckCircleIcon from '@patternfly/react-icons/dist/esm/icons/check-circle-icon';
+import UsersIcon from '@patternfly/react-icons/dist/esm/icons/users-icon';
 
 import { useTranslation } from '../../hooks/useTranslation';
 
@@ -20,24 +22,33 @@ const BillingSummaryCards = ({
     {
       label: t('Active {{provider}} accounts', { provider: providerName }),
       value: formatCount(activeAccountCount),
+      Icon: CheckCircleIcon,
     },
     {
       label: t('Linked OSAC tenants'),
       value: formatCount(linkedTenantCount),
+      Icon: UsersIcon,
     },
   ];
 
   return (
-    <Gallery hasGutter minWidths={{ default: '240px' }}>
+    <Grid hasGutter>
       {cards.map((card) => (
-        <GalleryItem key={card.label}>
-          <Card component="article" aria-label={card.label}>
-            <CardTitle>{card.label}</CardTitle>
+        <GridItem key={card.label} md={6}>
+          <Card component="article" aria-label={card.label} isFullHeight>
+            <CardTitle>
+              <Flex alignItems={{ default: 'alignItemsCenter' }}>
+                <FlexItem>
+                  <card.Icon aria-hidden />
+                </FlexItem>
+                <FlexItem>{card.label}</FlexItem>
+              </Flex>
+            </CardTitle>
             <CardBody>{card.value}</CardBody>
           </Card>
-        </GalleryItem>
+        </GridItem>
       ))}
-    </Gallery>
+    </Grid>
   );
 };
 

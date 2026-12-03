@@ -287,6 +287,34 @@ describe('BillingPage', () => {
     expect(within(linkedCard).getByText('2')).toBeInTheDocument();
   });
 
+  it('shows a decorative icon before the name of each summary card', async () => {
+    renderBillingPage();
+
+    for (const name of ['Active M360 accounts', 'Linked OSAC tenants']) {
+      const card = await screen.findByRole('article', { name });
+      const icon = card.querySelector('svg');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      expect(icon?.compareDocumentPosition(within(card).getByText(name))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
+  });
+
+  it('places the two summary cards side by side at half width from medium screens up', async () => {
+    renderBillingPage();
+
+    const activeItem = (
+      await screen.findByRole('article', { name: 'Active M360 accounts' })
+    ).closest('.pf-v6-l-grid__item');
+    const linkedItem = screen
+      .getByRole('article', { name: 'Linked OSAC tenants' })
+      .closest('.pf-v6-l-grid__item');
+    expect(activeItem).toHaveClass('pf-m-6-col-on-md');
+    expect(linkedItem).toHaveClass('pf-m-6-col-on-md');
+    expect(activeItem?.parentElement).toHaveClass('pf-v6-l-grid');
+    expect(activeItem?.parentElement).toBe(linkedItem?.parentElement);
+  });
+
   it('collapses the billing accounts section by default and expands it on click', async () => {
     const user = userEvent.setup();
     const calls = renderBillingPage();
@@ -468,6 +496,19 @@ describe('BillingPage', () => {
       expect(calls.accounts).toBe(2);
       expect(calls.assignments).toBe(2);
     });
+  });
+
+  it('places Refresh below the Linked OSAC tenants heading and keeps Assign tenant on the heading row', async () => {
+    renderBillingPage();
+
+    const heading = await screen.findByRole('heading', { name: 'Linked OSAC tenants', level: 2 });
+    const headingRow = heading.closest('.pf-v6-l-flex');
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    expect(headingRow).toContainElement(screen.getByRole('button', { name: 'Assign tenant' }));
+    expect(headingRow).not.toContainElement(refresh);
+    expect(heading.compareDocumentPosition(refresh)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
+    expect(refresh.compareDocumentPosition(table)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('shows a loading state while the provider status is pending', () => {

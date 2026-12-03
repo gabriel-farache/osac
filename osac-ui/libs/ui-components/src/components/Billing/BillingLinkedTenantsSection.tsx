@@ -95,33 +95,31 @@ const BillingLinkedTenantsSection = ({
   };
 
   return (
-    <>
-      <Flex
-        justifyContent={{ default: 'justifyContentSpaceBetween' }}
-        alignItems={{ default: 'alignItemsCenter' }}
-      >
-        <FlexItem>
-          <Title headingLevel="h2" size="xl">
-            {t('Linked OSAC tenants')}
-          </Title>
-        </FlexItem>
-        <FlexItem>
-          <Flex>
-            <FlexItem>
-              <Button variant="primary" onClick={onAssign} isDisabled={isSubmitting}>
-                {t('Assign tenant')}
-              </Button>
-            </FlexItem>
-            <FlexItem>
-              <Button variant="secondary" onClick={onRefresh} isDisabled={isSubmitting}>
-                {t('Refresh')}
-              </Button>
-            </FlexItem>
-          </Flex>
-        </FlexItem>
-      </Flex>
-      {renderContent()}
-    </>
+    <Stack hasGutter>
+      <StackItem>
+        <Flex
+          justifyContent={{ default: 'justifyContentSpaceBetween' }}
+          alignItems={{ default: 'alignItemsCenter' }}
+        >
+          <FlexItem>
+            <Title headingLevel="h2" size="xl">
+              {t('Linked OSAC tenants')}
+            </Title>
+          </FlexItem>
+          <FlexItem>
+            <Button variant="primary" onClick={onAssign} isDisabled={isSubmitting}>
+              {t('Assign tenant')}
+            </Button>
+          </FlexItem>
+        </Flex>
+      </StackItem>
+      <StackItem>
+        <Button variant="secondary" onClick={onRefresh} isDisabled={isSubmitting}>
+          {t('Refresh')}
+        </Button>
+      </StackItem>
+      <StackItem>{renderContent()}</StackItem>
+    </Stack>
   );
 };
 
