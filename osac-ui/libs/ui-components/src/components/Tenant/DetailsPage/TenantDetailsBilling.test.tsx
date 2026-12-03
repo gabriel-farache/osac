@@ -43,6 +43,7 @@ const accounts = [
     id: 'acct-prod',
     status: {
       displayName: 'Production account',
+      accountNumber: 'ACC-001',
       baseCurrency: 'USD',
       state: BillingAccountState.ACTIVE,
     },
@@ -51,6 +52,7 @@ const accounts = [
     id: 'acct-pending',
     status: {
       displayName: 'Pending account',
+      accountNumber: 'ACC-002',
       baseCurrency: 'GBP',
       state: BillingAccountState.ACTIVE,
       externalBillingAccountId: EXTERNAL_ID,
@@ -60,6 +62,7 @@ const accounts = [
     id: 'acct-spare',
     status: {
       displayName: 'Spare account',
+      accountNumber: 'ACC-003',
       baseCurrency: 'EUR',
       state: BillingAccountState.ACTIVE,
     },
@@ -68,6 +71,7 @@ const accounts = [
     id: 'acct-legacy',
     status: {
       displayName: 'Legacy account',
+      accountNumber: 'ACC-004',
       baseCurrency: 'EUR',
       state: BillingAccountState.INACTIVE,
     },
@@ -201,7 +205,7 @@ const chooseDialogOption = async (
   option: string,
 ) => {
   await user.click(within(dialog).getByRole('button', { name: field }));
-  await user.click(await screen.findByRole('option', { name: option }));
+  await user.click(await screen.findByRole('option', { name: new RegExp(`^${option} \\(`) }));
 };
 
 const billingRpcNames = (rpcSpy: ReturnType<typeof renderDetails>['rpcSpy']) =>
@@ -315,6 +319,29 @@ describe('TenantDetailsPage billing', () => {
     expect(updates[0].updateMask?.paths).toEqual(['spec.billing_account']);
     expect(await screen.findByText('Assignment re-submitted: Billing pending')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/provider (was )?updated/i);
+  });
+
+  it('leaves accounts without an account number out of the link options', async () => {
+    const user = userEvent.setup();
+    renderDetails('tenant-none', {
+      overrides: {
+        onBillingAccountsList: () => ({
+          items: [
+            ...accounts,
+            create(BillingAccountSchema, {
+              id: 'acct-unnumbered',
+              status: { displayName: 'Unnumbered account', state: BillingAccountState.ACTIVE },
+            }),
+          ],
+        }),
+      },
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Link billing account' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Link billing account' });
+    await user.click(within(dialog).getByRole('button', { name: 'Billing account' }));
+    expect(await screen.findByRole('option', { name: /^Spare account \(/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Unnumbered account/ })).not.toBeInTheDocument();
   });
 
   it('offers Link billing account for an unlinked tenant with the tenant fixed', async () => {

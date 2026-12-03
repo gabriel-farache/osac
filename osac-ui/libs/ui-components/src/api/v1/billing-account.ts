@@ -7,7 +7,8 @@ import {
 } from '@osac/types/private';
 
 export const isValidBillingAccount = (account: BillingAccount): boolean =>
-  (account.status?.displayName ?? '').trim() !== '';
+  (account.status?.displayName ?? '').trim() !== '' &&
+  (account.status?.accountNumber ?? '').trim() !== '';
 
 export const validBillingAccounts = (accounts: BillingAccount[]): BillingAccount[] =>
   accounts.filter(isValidBillingAccount);

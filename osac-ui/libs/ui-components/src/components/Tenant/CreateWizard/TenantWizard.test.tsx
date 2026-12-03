@@ -58,7 +58,10 @@ const availableBillingStatus = {
 };
 
 const activeAccount = (id: string, displayName: string): BillingAccount =>
-  ({ id, status: { displayName, state: BillingAccountState.ACTIVE } }) as BillingAccount;
+  ({
+    id,
+    status: { displayName, accountNumber: `ACC-${id}`, state: BillingAccountState.ACTIVE },
+  }) as BillingAccount;
 
 const assignmentResponse = (
   connectionState: TenantBillingAssignmentConnectionState,
@@ -116,7 +119,7 @@ const chooseAccount = async (user: UserEvent, displayName: string) => {
   const select = screen.getByRole('button', { name: 'Billing account' });
   await waitFor(() => expect(select).not.toHaveAttribute('aria-busy', 'true'));
   await user.click(select);
-  await user.click(await screen.findByRole('option', { name: displayName }));
+  await user.click(await screen.findByRole('option', { name: new RegExp(`^${displayName} \\(`) }));
 };
 
 const changeBillingId = async (user: UserEvent, value: string) => {
@@ -421,7 +424,11 @@ describe('TenantWizard billing registration', () => {
             ? activeAccount('account-1', 'Sample account')
             : ({
                 id: 'account-1',
-                status: { displayName: 'Sample account', state: BillingAccountState.INACTIVE },
+                status: {
+                  displayName: 'Sample account',
+                  accountNumber: 'ACC-account-1',
+                  state: BillingAccountState.INACTIVE,
+                },
               } as BillingAccount),
         ],
       };
@@ -575,7 +582,11 @@ describe('TenantWizard billing registration', () => {
   it('labels inactive and linked accounts and keeps both unavailable options disabled', async () => {
     const inactive = {
       id: 'account-inactive',
-      status: { displayName: 'Inactive account', state: BillingAccountState.INACTIVE },
+      status: {
+        displayName: 'Inactive account',
+        accountNumber: 'ACC-inactive',
+        state: BillingAccountState.INACTIVE,
+      },
     } as BillingAccount;
     const linked = activeAccount('account-linked', 'Linked account');
     const available = activeAccount('account-available', 'Available account');
@@ -602,7 +613,29 @@ describe('TenantWizard billing registration', () => {
     const linkedOption = screen.getByRole('option', { name: /Linked account.*Already linked/ });
     expect(inactiveOption).toBeDisabled();
     expect(linkedOption).toBeDisabled();
-    expect(screen.getByRole('option', { name: 'Available account' })).not.toBeDisabled();
+    expect(screen.getByRole('option', { name: /^Available account \(/ })).not.toBeDisabled();
+  });
+
+  it('does not offer accounts that have a name but no account number', async () => {
+    const unnumbered = {
+      id: 'account-unnumbered',
+      status: { displayName: 'Unnumbered account', state: BillingAccountState.ACTIVE },
+    } as BillingAccount;
+    const { user } = renderCreateWizard({
+      onBillingProviderStatusGet: () => availableBillingStatus,
+      onBillingAccountsList: () => ({
+        items: [unnumbered, activeAccount('account-1', 'Sample account')],
+      }),
+      onTenantBillingAssignmentsList: () => ({ items: [] }),
+    });
+
+    await goToCreateBillingStep(user);
+    const select = screen.getByRole('button', { name: 'Billing account' });
+    await waitFor(() => expect(select).not.toHaveAttribute('aria-busy', 'true'));
+    await user.click(select);
+
+    expect(await screen.findByRole('option', { name: /^Sample account \(/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Unnumbered account/ })).not.toBeInTheDocument();
   });
 
   it('requires an account for link-now', async () => {

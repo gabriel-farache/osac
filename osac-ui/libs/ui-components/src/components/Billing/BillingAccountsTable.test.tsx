@@ -8,7 +8,7 @@ import BillingAccountsTable from './BillingAccountsTable';
 import { renderWithProviders } from '../../test-utils/TestProviders';
 
 describe('BillingAccountsTable', () => {
-  it('shows account numbers and a dash when a number is unavailable', () => {
+  it('shows the account number of each account', () => {
     const accounts = [
       create(BillingAccountSchema, {
         id: 'account-with-number',
@@ -20,7 +20,11 @@ describe('BillingAccountsTable', () => {
       }),
       create(BillingAccountSchema, {
         id: 'account-without-number',
-        status: { displayName: 'Another account', state: BillingAccountState.ACTIVE },
+        status: {
+          displayName: 'Another account',
+          state: BillingAccountState.ACTIVE,
+          accountNumber: 'ACC-456',
+        },
       }),
     ];
     renderWithProviders(<BillingAccountsTable accounts={accounts} />);
@@ -33,6 +37,6 @@ describe('BillingAccountsTable', () => {
     ).toEqual(['Billing account', 'External ID', 'Account number', 'Status', 'Base currency']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-123');
-    expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');
+    expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('ACC-456');
   });
 });

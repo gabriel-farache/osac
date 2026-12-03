@@ -37,6 +37,7 @@ const accounts = [
     id: 'acct-prod',
     status: {
       displayName: 'Production account',
+      accountNumber: 'ACC-001',
       baseCurrency: 'USD',
       state: BillingAccountState.ACTIVE,
       externalBillingAccountId: EXTERNAL_ID,
@@ -46,6 +47,7 @@ const accounts = [
     id: 'acct-legacy',
     status: {
       displayName: 'Legacy account',
+      accountNumber: 'ACC-002',
       baseCurrency: 'EUR',
       state: BillingAccountState.INACTIVE,
     },

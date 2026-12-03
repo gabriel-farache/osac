@@ -804,7 +804,6 @@
   "Name must be a valid DNS label (RFC 1035).": "Name must be a valid DNS label (RFC 1035).",
   "Name must be at most 63 characters long": "Name must be at most 63 characters long",
   "Name must only contain lowercase letters (a-z), digits (0-9), and hyphens (-)": "Name must only contain lowercase letters (a-z), digits (0-9), and hyphens (-)",
-  "Name not provided": "Name not provided",
   "NAT gateway": "NAT gateway",
   "NAT gateway already attached": "NAT gateway already attached",
   "NAT gateway attachment": "NAT gateway attachment",

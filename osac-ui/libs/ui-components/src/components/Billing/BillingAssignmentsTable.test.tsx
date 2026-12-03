@@ -47,11 +47,19 @@ describe('BillingAssignmentsTable', () => {
   it('uses the mock columns and shows linked account state words and external IDs', () => {
     const inactiveAccount = create(BillingAccountSchema, {
       id: 'acct-inactive',
-      status: { displayName: 'Inactive account', state: BillingAccountState.INACTIVE },
+      status: {
+        displayName: 'Inactive account',
+        accountNumber: 'ACC-456',
+        state: BillingAccountState.INACTIVE,
+      },
     });
     const unknownAccount = create(BillingAccountSchema, {
       id: 'acct-unknown',
-      status: { displayName: 'Unknown account', state: BillingAccountState.UNKNOWN },
+      status: {
+        displayName: 'Unknown account',
+        accountNumber: 'ACC-789',
+        state: BillingAccountState.UNKNOWN,
+      },
     });
     renderTable(
       [

@@ -19,24 +19,36 @@ import {
 
 const t = ((key: string) => key) as TFunction;
 
-const account = (id: string, displayName?: string) =>
-  create(BillingAccountSchema, { id, status: { displayName } });
+const account = (id: string, displayName?: string, accountNumber?: string) =>
+  create(BillingAccountSchema, { id, status: { displayName, accountNumber } });
 
 describe('isValidBillingAccount', () => {
-  it('requires a non-empty trimmed display name', () => {
-    expect(isValidBillingAccount(account('a', 'Production'))).toBe(true);
-    expect(isValidBillingAccount(account('b', ''))).toBe(false);
-    expect(isValidBillingAccount(account('c', '   '))).toBe(false);
-    expect(isValidBillingAccount(create(BillingAccountSchema, { id: 'd' }))).toBe(false);
+  it('requires both a display name and an account number', () => {
+    expect(isValidBillingAccount(account('a', 'Production', 'ACC-1'))).toBe(true);
+    expect(isValidBillingAccount(account('b', 'Production'))).toBe(false);
+    expect(isValidBillingAccount(account('c', undefined, 'ACC-1'))).toBe(false);
+    expect(isValidBillingAccount(account('d'))).toBe(false);
+  });
+
+  it('treats whitespace-only values as missing', () => {
+    expect(isValidBillingAccount(account('e', '   ', 'ACC-1'))).toBe(false);
+    expect(isValidBillingAccount(account('f', 'Production', '   '))).toBe(false);
+    expect(isValidBillingAccount(account('g', ' Production ', ' ACC-1 '))).toBe(true);
   });
 });
 
 describe('validBillingAccounts', () => {
-  it('keeps only accounts with a display name and preserves their order', () => {
-    const named = [account('a', 'Alpha'), account('c', 'Gamma')];
-    expect(validBillingAccounts([named[0], account('b', ' '), named[1], account('d')])).toEqual(
-      named,
-    );
+  it('keeps only accounts with a display name and an account number, in order', () => {
+    const valid = [account('a', 'Alpha', 'ACC-1'), account('c', 'Gamma', 'ACC-3')];
+    expect(
+      validBillingAccounts([
+        valid[0],
+        account('b', ' ', 'ACC-2'),
+        valid[1],
+        account('d', 'Delta'),
+        account('e'),
+      ]),
+    ).toEqual(valid);
   });
 });
 

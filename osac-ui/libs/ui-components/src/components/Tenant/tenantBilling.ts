@@ -62,7 +62,7 @@ export const tenantBillingState = (
   );
   switch (account?.status?.state) {
     case BillingAccountState.ACTIVE:
-      return { kind: 'connected', accountName: account.status.displayName ?? '' };
+      return { kind: 'connected', accountName: account.status.displayName };
     case BillingAccountState.INACTIVE:
       return { kind: 'account-inactive' };
     default:
@@ -87,7 +87,7 @@ export const tenantBillingStateLabel = (
     case 'connected':
       return t('Linked {{provider}} billing account: {{name}}', {
         provider: providerName,
-        name: state.accountName || t('Name not provided'),
+        name: state.accountName,
       });
     case 'not-linked':
       return t('Billing not linked yet');

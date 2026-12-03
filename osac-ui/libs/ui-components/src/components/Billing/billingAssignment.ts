@@ -38,10 +38,7 @@ export const billingAccountSelectOptions = (
   return accounts.map((account) => {
     const alreadyLinked = linkedAccountIds.has(account.id);
     const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);
-    const displayName = account.status?.displayName ?? '';
-    const accountLabel = account.status?.accountNumber
-      ? `${displayName} (${account.status.accountNumber})`
-      : displayName;
+    const accountLabel = `${account.status?.displayName ?? ''} (${account.status?.accountNumber ?? ''})`;
     return {
       value: account.id,
       label: availability ? `${accountLabel} — ${availability}` : accountLabel,

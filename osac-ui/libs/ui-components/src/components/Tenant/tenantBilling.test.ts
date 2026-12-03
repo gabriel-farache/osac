@@ -167,12 +167,6 @@ describe('tenantBillingStateLabel', () => {
       tenantBillingStateLabel({ kind: 'connected', accountName: 'Production account' }, 'M360', t),
     ).toBe('Linked M360 billing account: Production account');
   });
-
-  it('falls back to explicit wording when a connected account has no name', () => {
-    expect(tenantBillingStateLabel({ kind: 'connected', accountName: '' }, 'M360', t)).toBe(
-      'Linked M360 billing account: Name not provided',
-    );
-  });
 });
 
 describe('tenantBillingFieldLabel', () => {

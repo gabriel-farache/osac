@@ -27,7 +27,10 @@ const assignedFrom = timestampFromDate(new Date('2026-10-01T00:00:00Z'));
 const assignedTo = timestampFromDate(new Date('2026-10-15T00:00:00Z'));
 
 const account = (id: string, state = BillingAccountState.ACTIVE) =>
-  create(BillingAccountSchema, { id, status: { displayName: id, state } });
+  create(BillingAccountSchema, {
+    id,
+    status: { displayName: id, accountNumber: `${id}-number`, state },
+  });
 
 const assignment = (
   id: string,
@@ -86,22 +89,27 @@ describe('billingAccountSelectOptions', () => {
     expect(
       billingAccountSelectOptions(accounts, [assignment('x', 'tenant-b', 'account-b')], t),
     ).toEqual([
-      { value: 'account-a', label: 'account-a', description: undefined, isDisabled: false },
+      {
+        value: 'account-a',
+        label: 'account-a (account-a-number)',
+        description: undefined,
+        isDisabled: false,
+      },
       {
         value: 'account-b',
-        label: 'account-b — Already linked',
+        label: 'account-b (account-b-number) — Already linked',
         description: 'Already linked',
         isDisabled: true,
       },
       {
         value: 'account-c',
-        label: 'account-c — Billing account inactive',
+        label: 'account-c (account-c-number) — Billing account inactive',
         description: 'Billing account inactive',
         isDisabled: true,
       },
       {
         value: 'account-d',
-        label: 'account-d — Billing account state unknown',
+        label: 'account-d (account-d-number) — Billing account state unknown',
         description: 'Billing account state unknown',
         isDisabled: true,
       },
