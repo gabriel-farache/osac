@@ -102,6 +102,14 @@ message BillingAccountStatus {
     (cleanapi.field).private = true,
     (google.api.field_behavior) = OUTPUT_ONLY
   ];
+
+  // Provider-supplied human-facing account number for display, such as M360's `Number`.
+  // This is not the provider-native account id (`provider_account_reference`) or the OSAC external billing account id.
+  // Empty when unavailable.
+  optional string account_number = 9 [
+    (buf.validate.field).string.max_len = 256,
+    (google.api.field_behavior) = OUTPUT_ONLY
+  ];
 }
 
 // Platform-scoped reference to a discovered billing account by immutable OSAC id, stable name, or both.
