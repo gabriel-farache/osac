@@ -8,6 +8,7 @@ import {
 } from '@osac/types/private';
 
 import type { TenantBilling } from './useTenantBilling';
+import { tenantBillingAssignmentStateLabel } from '../../api/v1/billing-account';
 import { isCurrentAssignment } from '../Billing/billingAssignment';
 
 interface TenantBillingData {
@@ -76,9 +77,9 @@ export const tenantBillingStateLabel = (
 ): string => {
   switch (state.kind) {
     case 'pending':
-      return t('Billing pending');
+      return tenantBillingAssignmentStateLabel(TenantBillingAssignmentConnectionState.PENDING, t);
     case 'failed':
-      return t('Billing account not linked');
+      return tenantBillingAssignmentStateLabel(TenantBillingAssignmentConnectionState.FAILED, t);
     case 'account-inactive':
       return t('Billing account inactive');
     case 'account-unknown':

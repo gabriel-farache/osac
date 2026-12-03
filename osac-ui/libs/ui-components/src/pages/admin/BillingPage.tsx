@@ -1,12 +1,4 @@
-import {
-  Alert,
-  Bullseye,
-  EmptyState,
-  EmptyStateBody,
-  Spinner,
-  Stack,
-  StackItem,
-} from '@patternfly/react-core';
+import { Alert, EmptyState, EmptyStateBody, Stack, StackItem } from '@patternfly/react-core';
 
 import {
   BillingAccountState,
@@ -36,6 +28,7 @@ import BillingProviderUnavailableAlert from '../../components/Billing/BillingPro
 import BillingSummaryCards from '../../components/Billing/BillingSummaryCards';
 import { useBillingAssignmentActions } from '../../components/Billing/useBillingAssignmentActions';
 import ListPage from '../../components/Page/ListPage';
+import ListPageBody from '../../components/Page/ListPageBody';
 import UnauthorizedErrorState from '../../components/Resource/UnauthorizedErrorState';
 import { usePermissions } from '../../hooks/use-permissions';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -104,11 +97,7 @@ export const BillingPage = () => {
 
   const renderBody = () => {
     if (status.isLoading) {
-      return (
-        <Bullseye>
-          <Spinner />
-        </Bullseye>
-      );
+      return <ListPageBody isLoading />;
     }
     if (status.error) {
       return <BillingErrorState title={t('Could not check billing status')} error={status.error} />;

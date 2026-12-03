@@ -46,6 +46,7 @@ describe('TenantBillingCreationWarning', () => {
     );
 
     expect(screen.getByText('Reason code: BILLING_CORRELATION_ID_CONFLICT')).toBeInTheDocument();
+    expect(screen.getByText('Billing account not linked')).toBeInTheDocument();
     expect(
       screen.getByText(
         'The External ID set in the billing provider differs from the one OSAC stored; neither side was changed. The value in the provider must equal the one shown for this account; OSAC offers no way to clear it.',

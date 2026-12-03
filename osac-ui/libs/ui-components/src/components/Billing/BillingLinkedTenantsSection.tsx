@@ -1,11 +1,9 @@
 import {
-  Bullseye,
   Button,
   EmptyState,
   EmptyStateBody,
   Flex,
   FlexItem,
-  Spinner,
   Stack,
   StackItem,
   Title,
@@ -18,6 +16,7 @@ import BillingAssignmentsTable from './BillingAssignmentsTable';
 import BillingErrorState from './BillingErrorState';
 import PendingBillingAssignmentPanel from './PendingBillingAssignmentPanel';
 import { useTranslation } from '../../hooks/useTranslation';
+import ListPageBody from '../Page/ListPageBody';
 
 interface BillingLinkedTenantsSectionProps {
   assignments: TenantBillingAssignment[];
@@ -60,11 +59,7 @@ const BillingLinkedTenantsSection = ({
       );
     }
     if (assignmentsLoading) {
-      return (
-        <Bullseye>
-          <Spinner />
-        </Bullseye>
-      );
+      return <ListPageBody isLoading />;
     }
     if (assignments.length === 0) {
       return (

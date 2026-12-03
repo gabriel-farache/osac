@@ -1,10 +1,11 @@
-import { Bullseye, EmptyState, EmptyStateBody, Spinner, Title } from '@patternfly/react-core';
+import { EmptyState, EmptyStateBody, Title } from '@patternfly/react-core';
 
 import type { BillingAccount } from '@osac/types/private';
 
 import BillingAccountsTable from './BillingAccountsTable';
 import BillingErrorState from './BillingErrorState';
 import { useTranslation } from '../../hooks/useTranslation';
+import ListPageBody from '../Page/ListPageBody';
 
 interface BillingAccountsSectionProps {
   accounts: BillingAccount[];
@@ -30,11 +31,7 @@ const BillingAccountsSection = ({
       );
     }
     if (accountsLoading) {
-      return (
-        <Bullseye>
-          <Spinner />
-        </Bullseye>
-      );
+      return <ListPageBody isLoading />;
     }
     if (accounts.length === 0) {
       return (

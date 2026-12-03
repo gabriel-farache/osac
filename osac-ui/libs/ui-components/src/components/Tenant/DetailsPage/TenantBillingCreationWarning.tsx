@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom';
 import { Alert } from '@patternfly/react-core';
 
+import { TenantBillingAssignmentConnectionState } from '@osac/types/private';
+
+import { tenantBillingAssignmentStateLabel } from '../../../api/v1/billing-account';
 import type { SafeBillingError } from '../../../api/v1/billing-errors';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { assignmentErrorExplanation } from '../../Billing/billingAssignmentErrors';
@@ -17,7 +20,9 @@ interface TenantBillingCreationWarningProps {
 const TenantBillingCreationWarning = ({ warning }: TenantBillingCreationWarningProps) => {
   const { t } = useTranslation();
   const stateLabel =
-    warning.state === 'pending' ? t('Billing pending') : t('Billing account not linked');
+    warning.state === 'pending'
+      ? tenantBillingAssignmentStateLabel(TenantBillingAssignmentConnectionState.PENDING, t)
+      : tenantBillingAssignmentStateLabel(TenantBillingAssignmentConnectionState.FAILED, t);
 
   return (
     <Alert variant="warning" title={t('Tenant registered, but billing needs attention')} isInline>
