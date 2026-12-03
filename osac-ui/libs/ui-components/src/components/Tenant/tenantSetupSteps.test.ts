@@ -5,13 +5,18 @@ import { describe, expect, it } from 'vitest';
 import {
   BillingAccountSchema,
   BillingAccountState,
+  BillingProviderState,
   TenantBillingAssignmentConnectionState,
   TenantBillingAssignmentSchema,
   TenantSchema,
   TenantState,
 } from '@osac/types/private';
 
-import { type TenantSetupBilling, getTenantSetupSteps } from './tenantSetupSteps';
+import {
+  type TenantSetupBilling,
+  getTenantSetupStatus,
+  getTenantSetupSteps,
+} from './tenantSetupSteps';
 
 const createdAt = timestampFromDate(new Date('2026-06-18T13:00:00Z'));
 
@@ -35,14 +40,27 @@ const assignment = (connectionState: TenantBillingAssignmentConnectionState) =>
     status: { connectionState },
   });
 
-const billing = (overrides: Partial<TenantSetupBilling> = {}): TenantSetupBilling => ({
-  configured: true,
-  isLoading: false,
-  listError: undefined,
-  accounts: [account],
-  assignments: [],
-  ...overrides,
-});
+const billing = (overrides: Partial<TenantSetupBilling> = {}): TenantSetupBilling => {
+  const configured = overrides.configured ?? true;
+  const providerState =
+    'providerState' in overrides
+      ? overrides.providerState
+      : configured
+        ? BillingProviderState.AVAILABLE
+        : BillingProviderState.NOT_CONFIGURED;
+
+  return {
+    configured,
+    providerState,
+    providerStatusIsLoading: false,
+    providerStatusError: undefined,
+    isLoading: false,
+    listError: undefined,
+    accounts: [account],
+    assignments: [],
+    ...overrides,
+  };
+};
 
 describe('getTenantSetupSteps', () => {
   it('includes tenant creation and the connected account display name in mock order', () => {
@@ -79,7 +97,7 @@ describe('getTenantSetupSteps', () => {
     expect(steps[1]).toMatchObject({ type: 'billing-account', state: { kind: 'pending' } });
   });
 
-  it('uses the connected assignment account name even when its current account state is inactive', () => {
+  it('keeps the linked account name but does not treat an inactive account as complete', () => {
     const steps = getTenantSetupSteps(
       makeTenant(),
       billing({
@@ -95,7 +113,7 @@ describe('getTenantSetupSteps', () => {
 
     expect(steps[1]).toMatchObject({
       type: 'billing-account',
-      state: { kind: 'connected', accountName: 'Production account' },
+      state: { kind: 'account-inactive', accountName: 'Production account' },
     });
   });
 
@@ -129,4 +147,67 @@ describe('getTenantSetupSteps', () => {
       });
     },
   );
+});
+
+describe('getTenantSetupStatus', () => {
+  const setupStatus = (state: TenantState, billingData: TenantSetupBilling) => {
+    const tenant = makeTenant(state);
+    return getTenantSetupStatus(getTenantSetupSteps(tenant, billingData), billingData);
+  };
+
+  it('is ready when billing is disabled and identity provider sync is complete', () => {
+    expect(
+      setupStatus(
+        TenantState.SYNCED,
+        billing({ configured: false, providerState: BillingProviderState.NOT_CONFIGURED }),
+      ),
+    ).toBe('ready');
+  });
+
+  it('is ready when a connected active billing account and identity provider are complete', () => {
+    expect(
+      setupStatus(
+        TenantState.SYNCED,
+        billing({ assignments: [assignment(TenantBillingAssignmentConnectionState.CONNECTED)] }),
+      ),
+    ).toBe('ready');
+  });
+
+  it.each([
+    ['no assignment', billing()],
+    [
+      'inactive linked account',
+      billing({
+        accounts: [
+          create(BillingAccountSchema, {
+            id: 'account-a',
+            status: { displayName: 'Production account', state: BillingAccountState.INACTIVE },
+          }),
+        ],
+        assignments: [assignment(TenantBillingAssignmentConnectionState.CONNECTED)],
+      }),
+    ],
+  ])('needs billing setup with %s while identity provider is synced', (_case, billingData) => {
+    expect(setupStatus(TenantState.SYNCED, billingData)).toBe('needs-billing');
+  });
+
+  it.each([TenantState.PENDING, TenantState.FAILED, TenantState.UNSPECIFIED])(
+    'needs identity provider when sync state is %s',
+    (state) => {
+      expect(setupStatus(state, billing({ configured: false }))).toBe('needs-identity-provider');
+    },
+  );
+
+  it('does not report ready while provider status is still loading', () => {
+    expect(
+      setupStatus(
+        TenantState.SYNCED,
+        billing({
+          configured: false,
+          providerState: undefined,
+          providerStatusIsLoading: true,
+        }),
+      ),
+    ).toBe('loading');
+  });
 });

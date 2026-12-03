@@ -123,6 +123,17 @@ const tenants = [
     spec: { domains: ['unlinked.example.com'], externalBillingId: UNLINKED_ID },
     status: { state: TenantState.FAILED, idpTenantName: 'failed-idp' },
   }),
+  create(TenantSchema, {
+    id: 'tenant-unlinked-synced',
+    metadata: { name: 'unlinked-synced-tenant' },
+    spec: { domains: ['unlinked-synced.example.com'] },
+    status: { state: TenantState.SYNCED, idpTenantName: 'unlinked-synced-idp' },
+  }),
+  create(TenantSchema, {
+    id: 'tenant-unspecified',
+    metadata: { name: 'unspecified-tenant' },
+    status: { state: TenantState.UNSPECIFIED },
+  }),
 ];
 
 const billingError = (code: Code, reason: string) => {
@@ -163,9 +174,10 @@ const renderDetails = (
   const transport = createMockConnectTransport(
     { tenants },
     {
-      onBillingProviderStatusGet: () => ({
-        object: create(BillingProviderStatusSchema, { state: status, providerKey: 'm360' }),
-      }),
+      onBillingProviderStatusGet: () =>
+        overrides.onBillingProviderStatusGet?.() ?? {
+          object: create(BillingProviderStatusSchema, { state: status, providerKey: 'm360' }),
+        },
       onBillingAccountsList: (req) => {
         calls.accounts += 1;
         return overrides.onBillingAccountsList?.(req) ?? { items: accounts };
@@ -213,6 +225,9 @@ describe('TenantDetailsPage billing', () => {
 
     expect(within(overview).getByText('Status')).toBeInTheDocument();
     expect(within(overview).getByText('Active')).toBeInTheDocument();
+    expect(within(overview).getByText('Setup status')).toBeInTheDocument();
+    expect(within(overview).getByText('Ready for provisioning')).toBeInTheDocument();
+    expect(screen.getAllByText('Active')).toHaveLength(2);
     expect(within(overview).queryByText('Synced')).not.toBeInTheDocument();
     expect(within(overview).getByText('Domains')).toBeInTheDocument();
     expect(within(overview).getByText('connected.example.com')).toBeInTheDocument();
@@ -226,13 +241,20 @@ describe('TenantDetailsPage billing', () => {
     expect(within(overview).getByText(CONNECTED_LABEL)).toBeInTheDocument();
 
     const setup = await screen.findByRole('region', { name: 'Tenant setup' });
+    expect(within(setup).getByRole('list', { name: 'Tenant setup steps' })).toBeInTheDocument();
     expect(within(setup).getByText('Tenant created')).toBeInTheDocument();
     expect(within(setup).getByRole('time')).toHaveAttribute('datetime', '2026-06-18T13:00:00.000Z');
     expect(within(setup).getByText('Billing account')).toBeInTheDocument();
     expect(within(setup).getByText('Production account')).toBeInTheDocument();
     expect(within(setup).getByText('Identity provider')).toBeInTheDocument();
     expect(within(setup).getByText(/connected-idp/)).toBeInTheDocument();
-    expect(within(setup).getByText(/Active/)).toBeInTheDocument();
+    expect(within(setup).getByText('Synced · connected-idp')).toBeInTheDocument();
+    expect(
+      within(setup).getAllByText('Complete', { selector: '.pf-v6-screen-reader' }),
+    ).toHaveLength(3);
+    expect(setup.textContent).toMatch(
+      /Tenant created[\s\S]*Billing account[\s\S]*Identity provider/,
+    );
     expect(document.body.textContent).not.toContain('SAML');
     expect(document.body.textContent).not.toContain('Provider admin');
     expect(screen.queryByText('Credentials')).not.toBeInTheDocument();
@@ -296,11 +318,61 @@ describe('TenantDetailsPage billing', () => {
     renderDetails('tenant-none');
 
     const setup = await screen.findByRole('region', { name: 'Tenant setup' });
+    expect(within(setup).getByText('Billing not linked yet')).toBeInTheDocument();
+    expect(
+      within(setup).getByText('In progress', { selector: '.pf-v6-screen-reader' }),
+    ).toBeInTheDocument();
     expect(within(setup).getByText(/Failed.*failed-idp/)).toBeInTheDocument();
+    expect(
+      within(setup).getByText('Failed', { selector: '.pf-v6-screen-reader' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('External billing ID')).toBeInTheDocument();
     expect(screen.getByText(UNLINKED_ID)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Link billing account' })).not.toBeInTheDocument();
+  });
+
+  it('shows Pending activation consistently in the details header and Overview without an assignment', async () => {
+    renderDetails('tenant-unlinked-synced');
+
+    const overview = await screen.findByRole('region', { name: 'Overview' });
+    expect(within(overview).getByText('Pending activation')).toBeInTheDocument();
+    expect(within(overview).getByText('Needs billing setup')).toBeInTheDocument();
+    expect(screen.getAllByText('Pending activation')).toHaveLength(2);
+    const setup = screen.getByRole('region', { name: 'Tenant setup' });
+    expect(within(setup).getByText('Billing not linked yet')).toBeInTheDocument();
+    expect(
+      within(setup).getByText('In progress', { selector: '.pf-v6-screen-reader' }),
+    ).toBeInTheDocument();
+  });
+
+  it('uses Pending activation for an unspecified IDP state, not the billing-loading label', async () => {
+    renderDetails('tenant-unspecified');
+
+    const overview = await screen.findByRole('region', { name: 'Overview' });
+    expect(within(overview).getByText('Pending activation')).toBeInTheDocument();
+    expect(screen.getAllByText('Pending activation')).toHaveLength(2);
+    expect(
+      screen.queryByText('Unspecified', { selector: '.pf-v6-c-label__text' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Needs identity provider')).toBeInTheDocument();
+  });
+
+  it('settles setup status to billing unavailable after provider status errors', async () => {
+    renderDetails('tenant-connected', {
+      overrides: {
+        onBillingProviderStatusGet: () => {
+          throw new ConnectError('provider status unavailable', Code.Unavailable);
+        },
+      },
+    });
+
+    const overview = await screen.findByRole('region', { name: 'Overview' });
+    expect(within(overview).getByText('Active')).toBeInTheDocument();
+    expect(within(overview).getByText('Billing status unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Checking setup status…')).not.toBeInTheDocument();
+    const setup = screen.getByRole('region', { name: 'Tenant setup' });
+    expect(within(setup).getByText('Billing status unavailable')).toBeInTheDocument();
   });
 
   it('shows pending with the ID in the remediation panel and re-submits explicitly', async () => {
@@ -314,7 +386,11 @@ describe('TenantDetailsPage billing', () => {
 
     const setup = await screen.findByRole('region', { name: 'Tenant setup' });
     expect(within(setup).getByText('Billing pending')).toBeInTheDocument();
-    expect(within(setup).getByText(/Pending activation.*pending-idp/)).toBeInTheDocument();
+    expect(within(setup).getByText('Pending · pending-idp')).toBeInTheDocument();
+    expect(
+      within(setup).getAllByText('In progress', { selector: '.pf-v6-screen-reader' }),
+    ).toHaveLength(2);
+    expect(screen.getByText('Needs identity provider')).toBeInTheDocument();
     const panel = await screen.findByRole('region', { name: 'Billing assignment remediation' });
     expect(within(panel).getByRole('button', { name: 'Re-submit assignment' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
@@ -370,6 +446,10 @@ describe('TenantDetailsPage billing', () => {
     expect(screen.queryByText('Effective interval')).not.toBeInTheDocument();
     const setup = await screen.findByRole('region', { name: 'Tenant setup' });
     expect(within(setup).queryByText('Billing account')).not.toBeInTheDocument();
+    expect(
+      within(setup).getAllByText('Complete', { selector: '.pf-v6-screen-reader' }),
+    ).toHaveLength(2);
+    expect(screen.getByText('Ready for provisioning')).toBeInTheDocument();
     expect(calls).toEqual({ accounts: 0, assignments: 0 });
     expect(billingRpcNames(rpcSpy)).toEqual([]);
   });
@@ -383,6 +463,9 @@ describe('TenantDetailsPage billing', () => {
       },
     });
 
+    const overview = await screen.findByRole('region', { name: 'Overview' });
+    expect(within(overview).getByText('Billing status unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Checking setup status…')).not.toBeInTheDocument();
     expect(
       await screen.findByText('You do not have permission to view billing accounts.'),
     ).toBeInTheDocument();

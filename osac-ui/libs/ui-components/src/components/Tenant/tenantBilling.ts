@@ -20,8 +20,8 @@ export type TenantBillingState =
   | { kind: 'not-linked' }
   | { kind: 'pending' }
   | { kind: 'failed' }
-  | { kind: 'account-inactive' }
-  | { kind: 'account-unknown' }
+  | { kind: 'account-inactive'; accountName?: string }
+  | { kind: 'account-unknown'; accountName?: string }
   | { kind: 'connected'; accountName: string };
 
 export const currentTenantAssignment = (
@@ -57,6 +57,9 @@ export const tenantBillingState = (
   if (connectionState === TenantBillingAssignmentConnectionState.FAILED) {
     return { kind: 'failed' };
   }
+  if (connectionState !== TenantBillingAssignmentConnectionState.CONNECTED) {
+    return { kind: 'pending' };
+  }
   const account = accounts.find(
     (candidate) => candidate.id === assignment.spec?.billingAccount?.id,
   );
@@ -64,9 +67,9 @@ export const tenantBillingState = (
     case BillingAccountState.ACTIVE:
       return { kind: 'connected', accountName: account.status.displayName };
     case BillingAccountState.INACTIVE:
-      return { kind: 'account-inactive' };
+      return { kind: 'account-inactive', accountName: account?.status?.displayName };
     default:
-      return { kind: 'account-unknown' };
+      return { kind: 'account-unknown', accountName: account?.status?.displayName };
   }
 };
 

@@ -1,6 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -13,6 +13,7 @@ import {
   TenantBillingAssignmentSchema,
   TenantBillingAssignments,
   TenantSchema,
+  TenantState,
 } from '@osac/types/private';
 import { getViewTypePrefKey } from '@osac/ui-components/hooks/use-view-type';
 import {
@@ -130,9 +131,14 @@ const renderTenantList = (
   accountsOverride?: MockTransportOverrides['onBillingAccountsList'],
 ) => {
   const calls = { accounts: 0, assignments: 0 };
+  const tenantListFilters: Array<string | undefined> = [];
   const transport = createMockConnectTransport(
     { tenants: tenantFixtures },
     {
+      onTenantList: (req) => {
+        tenantListFilters.push(req.filter);
+        return { items: tenantFixtures };
+      },
       onBillingProviderStatusGet: () => ({ object: providerStatus(status) }),
       onBillingAccountsList: (req) => {
         calls.accounts += 1;
@@ -145,8 +151,8 @@ const renderTenantList = (
     },
   );
   const rpcSpy = vi.spyOn(transport, 'unary');
-  renderWithProviders(<TenantListPage />, { transport });
-  return { calls, rpcSpy };
+  const rendered = renderWithProviders(<TenantListPage />, { transport });
+  return { calls, rpcSpy, tenantListFilters, user: rendered.user };
 };
 
 const billingRpcMethods = (
@@ -176,6 +182,20 @@ describe('TenantListPage with billing off', () => {
     ).toBeInTheDocument();
     expect(calls).toEqual({ accounts: 0, assignments: 0 });
     expect(billingRpcMethods(rpcSpy, [BillingAccounts, TenantBillingAssignments])).toEqual([]);
+  });
+
+  it('sends the pending activation filter in the Tenants.List request', async () => {
+    const { tenantListFilters, user } = renderTenantList(BillingProviderState.NOT_CONFIGURED);
+
+    expect(await screen.findByText('connected-tenant')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'All statuses' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Pending activation' }));
+
+    await waitFor(() => {
+      expect(tenantListFilters.at(-1)).toBe(
+        `(this.status.state in [${TenantState.UNSPECIFIED}, ${TenantState.PENDING}] || !has(this.status.state))`,
+      );
+    });
   });
 
   it('keeps the free-text view and sends no billing list requests when provider status is denied', async () => {

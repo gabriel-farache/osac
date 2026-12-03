@@ -7,7 +7,10 @@ import BillingStepStatusAlert from './BillingStepStatusAlert';
 import LinkBillingAccountFields from './LinkBillingAccountFields';
 import { useBillingAccounts, useTenantBillingAssignments } from '../../../../api/v1/billing';
 import { useTranslation } from '../../../../hooks/useTranslation';
-import { billingAccountSelectOptions } from '../../../Billing/billingAssignment';
+import {
+  billingAccountSelectOptions,
+  refetchBillingLists,
+} from '../../../Billing/billingAssignment';
 import TextField from '../../../Form/base/TextField';
 import CardRadioField from '../../../Form/CardRadioField';
 import OsacForm from '../../../Form/OsacForm';
@@ -130,8 +133,25 @@ const TenantBillingStep = ({
     void setFieldValue('billingAccountName', selected?.status?.displayName ?? '', false);
   };
 
-  const retryLists = () => {
-    void Promise.all([accountsQuery.refetch(), assignmentsQuery.refetch()]);
+  const refreshLists = async () => {
+    const fresh = await refetchBillingLists(accountsQuery.refetch, assignmentsQuery.refetch);
+    if (!fresh.ok) {
+      return false;
+    }
+    const freshOptions = billingAccountSelectOptions(
+      fresh.accounts,
+      fresh.assignments,
+      t,
+      currentAssignment?.id,
+    );
+    const selectedStillAvailable = freshOptions.some(
+      (option) => option.value === values.billingAccountId && !option.isDisabled,
+    );
+    if (values.billingAccountId && !selectedStillAvailable) {
+      void setFieldValue('billingAccountId', '', true);
+      void setFieldValue('billingAccountName', '', false);
+    }
+    return true;
   };
 
   return (
@@ -177,7 +197,7 @@ const TenantBillingStep = ({
               hasLoadError={hasLoadError}
               isEmpty={isEmpty}
               onSelect={handleAccountSelect}
-              onRetry={retryLists}
+              onRefresh={refreshLists}
             />
           </StackItem>
         ) : (

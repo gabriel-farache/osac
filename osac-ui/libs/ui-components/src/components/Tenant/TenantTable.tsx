@@ -56,7 +56,11 @@ const TenantTable = ({ tenants, billing }: TenantTableProps) => {
               />
             </Td>
             <Td dataLabel={columnLabels.status}>
-              <TenantStatusLabel state={tenant.status?.state} />
+              <TenantStatusLabel
+                tenantId={tenant.id}
+                state={tenant.status?.state}
+                billing={billing}
+              />
             </Td>
             <Td dataLabel={columnLabels.primaryDomain}>{tenant.spec?.domains?.[0] ?? '—'}</Td>
             <Td dataLabel={columnLabels.externalBillingId}>

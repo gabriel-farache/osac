@@ -115,7 +115,7 @@ describe('tenantBillingState', () => {
     });
   });
 
-  it('reports inactive and unknown accounts without a connected name', () => {
+  it('reports inactive and unknown accounts with available display names', () => {
     const inactive = [
       assignment(
         'a1',
@@ -138,9 +138,11 @@ describe('tenantBillingState', () => {
 
     expect(tenantBillingState('tenant-a', { accounts, assignments: inactive })).toEqual({
       kind: 'account-inactive',
+      accountName: 'Legacy account',
     });
     expect(tenantBillingState('tenant-b', { accounts, assignments: unknown })).toEqual({
       kind: 'account-unknown',
+      accountName: 'Unclassified account',
     });
     expect(tenantBillingState('tenant-c', { accounts, assignments: missing })).toEqual({
       kind: 'account-unknown',

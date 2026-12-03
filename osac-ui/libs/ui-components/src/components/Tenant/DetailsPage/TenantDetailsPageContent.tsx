@@ -29,7 +29,13 @@ import { useTranslation } from '../../../hooks/useTranslation';
 import { displayValue } from '../../../utils/detailFormatters';
 import { Timestamp } from '../../Primitives/Timestamp';
 import { ResourceDetailHeader } from '../../Resource/ResourceDetailHeader';
+import { ResourceStatusLabel } from '../../Resource/ResourceStatusLabel';
 import { showsFreeTextBillingId } from '../tenantBilling';
+import {
+  type TenantSetupStatus,
+  getTenantSetupStatus,
+  getTenantSetupSteps,
+} from '../tenantSetupSteps';
 import TenantStatusLabel from '../TenantStatusLabel';
 import type { TenantBilling } from '../useTenantBilling';
 
@@ -45,6 +51,21 @@ const TenantDetailsPageContent = ({
   billingCreationWarning,
 }: TenantDetailsPageContentProps) => {
   const { t } = useTranslation();
+  const setupSteps = getTenantSetupSteps(tenant, billing);
+  const setupStatus = getTenantSetupStatus(setupSteps, billing);
+  const setupStatusLabels: Record<
+    TenantSetupStatus,
+    { status: 'ready' | 'progressing' | 'unspecified'; text: string }
+  > = {
+    ready: { status: 'ready', text: t('Ready for provisioning') },
+    'needs-billing': { status: 'progressing', text: t('Needs billing setup') },
+    'needs-identity-provider': {
+      status: 'progressing',
+      text: t('Needs identity provider'),
+    },
+    loading: { status: 'unspecified', text: t('Checking setup status…') },
+    unavailable: { status: 'unspecified', text: t('Billing status unavailable') },
+  };
 
   return (
     <>
@@ -61,6 +82,13 @@ const TenantDetailsPageContent = ({
                 <ResourceDetailHeader
                   parents={[{ to: TENANTS_LIST_PATH, label: t('Tenants') }]}
                   resourceName={tenant.metadata?.name ?? tenant.id}
+                  titleAddon={
+                    <TenantStatusLabel
+                      tenantId={tenant.id}
+                      state={tenant.status?.state}
+                      billing={billing}
+                    />
+                  }
                 />
               </FlexItem>
               <FlexItem>
@@ -92,9 +120,19 @@ const TenantDetailsPageContent = ({
                 <StackItem>
                   <DescriptionList isCompact aria-label={t('Tenant details')}>
                     <DescriptionListGroup>
+                      <DescriptionListTerm>{t('Setup status')}</DescriptionListTerm>
+                      <DescriptionListDescription>
+                        <ResourceStatusLabel {...setupStatusLabels[setupStatus]} />
+                      </DescriptionListDescription>
+                    </DescriptionListGroup>
+                    <DescriptionListGroup>
                       <DescriptionListTerm>{t('Status')}</DescriptionListTerm>
                       <DescriptionListDescription>
-                        <TenantStatusLabel state={tenant.status?.state} />
+                        <TenantStatusLabel
+                          tenantId={tenant.id}
+                          state={tenant.status?.state}
+                          billing={billing}
+                        />
                       </DescriptionListDescription>
                     </DescriptionListGroup>
                     <DescriptionListGroup>
@@ -136,7 +174,7 @@ const TenantDetailsPageContent = ({
             </section>
           </GridItem>
           <GridItem md={6}>
-            <TenantSetup tenant={tenant} billing={billing} />
+            <TenantSetup steps={setupSteps} billing={billing} />
           </GridItem>
         </Grid>
       </PageSection>

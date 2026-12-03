@@ -1,16 +1,19 @@
-import {
-  type Tenant,
-  TenantBillingAssignmentConnectionState,
-  type TenantState,
-} from '@osac/types/private';
+import { BillingProviderState, type Tenant, TenantState } from '@osac/types/private';
 
-import { currentTenantAssignment, tenantBillingState } from './tenantBilling';
+import { tenantBillingState } from './tenantBilling';
 import type { TenantBillingState } from './tenantBilling';
 import type { TenantBilling } from './useTenantBilling';
 
 export type TenantSetupBilling = Pick<
   TenantBilling,
-  'configured' | 'isLoading' | 'listError' | 'accounts' | 'assignments'
+  | 'configured'
+  | 'providerState'
+  | 'providerStatusIsLoading'
+  | 'providerStatusError'
+  | 'isLoading'
+  | 'listError'
+  | 'accounts'
+  | 'assignments'
 >;
 
 type TenantCreationTimestamp = NonNullable<Tenant['metadata']>['creationTimestamp'];
@@ -28,6 +31,13 @@ type TenantSetupStep =
       tenantName?: string;
     };
 
+export type TenantSetupStatus =
+  | 'ready'
+  | 'needs-billing'
+  | 'needs-identity-provider'
+  | 'loading'
+  | 'unavailable';
+
 export const getTenantSetupSteps = (
   tenant: Tenant,
   billing: TenantSetupBilling,
@@ -36,22 +46,31 @@ export const getTenantSetupSteps = (
     { type: 'tenant-created', timestamp: tenant.metadata?.creationTimestamp },
   ];
 
-  if (billing.configured) {
+  const showBillingStep =
+    billing.configured ||
+    billing.providerStatusIsLoading ||
+    Boolean(billing.providerStatusError) ||
+    (billing.providerState !== undefined &&
+      billing.providerState !== BillingProviderState.NOT_CONFIGURED);
+
+  if (showBillingStep) {
     let state: TenantSetupBillingState;
-    if (billing.isLoading) {
+    if (billing.providerStatusIsLoading || billing.isLoading) {
       state = { kind: 'loading' };
-    } else if (billing.listError) {
+    } else if (
+      billing.providerStatusError ||
+      billing.listError ||
+      !billing.accounts ||
+      !billing.assignments
+    ) {
+      state = { kind: 'error' };
+    } else if (
+      billing.providerState !== BillingProviderState.AVAILABLE &&
+      billing.providerState !== BillingProviderState.UNAVAILABLE
+    ) {
       state = { kind: 'error' };
     } else {
-      const assignment = currentTenantAssignment(tenant.id, billing.assignments);
-      const account = billing.accounts?.find(
-        (candidate) => candidate.id === assignment?.spec?.billingAccount?.id,
-      );
-      state =
-        assignment?.status?.connectionState === TenantBillingAssignmentConnectionState.CONNECTED &&
-        account
-          ? { kind: 'connected', accountName: account.status?.displayName ?? '' }
-          : tenantBillingState(tenant.id, billing);
+      state = tenantBillingState(tenant.id, billing);
     }
 
     steps.push({ type: 'billing-account', state });
@@ -64,4 +83,42 @@ export const getTenantSetupSteps = (
   });
 
   return steps;
+};
+
+export const getTenantSetupStatus = (
+  steps: TenantSetupStep[],
+  billing: TenantSetupBilling,
+): TenantSetupStatus => {
+  const identityProvider = steps.find((step) => step.type === 'identity-provider');
+  if (identityProvider?.state !== TenantState.SYNCED) {
+    return 'needs-identity-provider';
+  }
+
+  if (billing.providerStatusIsLoading || billing.isLoading) {
+    return 'loading';
+  }
+
+  if (
+    billing.providerStatusError ||
+    (billing.providerState !== BillingProviderState.AVAILABLE &&
+      billing.providerState !== BillingProviderState.UNAVAILABLE &&
+      billing.providerState !== BillingProviderState.NOT_CONFIGURED)
+  ) {
+    return 'unavailable';
+  }
+
+  const billingAccount = steps.find((step) => step.type === 'billing-account');
+  if (!billingAccount) {
+    return 'ready';
+  }
+
+  if (billingAccount.state.kind === 'loading') {
+    return 'loading';
+  }
+
+  if (billingAccount.state.kind === 'error') {
+    return 'unavailable';
+  }
+
+  return billingAccount.state.kind === 'connected' ? 'ready' : 'needs-billing';
 };

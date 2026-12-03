@@ -23,6 +23,9 @@ export const useTenantBilling = () => {
   return {
     configured,
     isProviderUnavailable,
+    providerState: status.data?.state,
+    providerStatusIsLoading: status.isLoading,
+    providerStatusError: status.error,
     providerName: providerKey ? billingProviderDisplayName(providerKey) : t('billing provider'),
     accounts: accounts.data,
     assignments: assignments.data,

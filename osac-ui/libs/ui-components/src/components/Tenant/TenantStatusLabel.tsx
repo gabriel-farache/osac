@@ -3,48 +3,64 @@ import type { TFunction } from 'i18next';
 import { TenantState } from '@osac/types/private';
 
 import {
+  type TenantActivationBilling,
+  type TenantActivationStatus,
+  deriveTenantActivationStatus,
+} from './tenantActivation';
+import {
   ResourceStatusLabel,
   StatusLabelProps,
 } from '../../components/Resource/ResourceStatusLabel';
 import { useTranslation } from '../../hooks/useTranslation';
 
 interface TenantStatusLabelProps {
+  tenantId: string;
   state?: TenantState;
+  billing: TenantActivationBilling;
 }
 
-const tenantStatusMap = (t: TFunction): Record<TenantState, StatusLabelProps> => ({
-  [TenantState.SYNCED]: {
+const tenantActivationStatusMap = (
+  t: TFunction,
+): Record<TenantActivationStatus, StatusLabelProps> => ({
+  active: {
     status: 'ready',
     text: t('Active'),
   },
-  [TenantState.FAILED]: {
+  failed: {
     status: 'failed',
     text: t('Failed'),
   },
-  [TenantState.PENDING]: {
+  pending: {
     status: 'progressing',
     text: t('Pending activation'),
   },
-  [TenantState.UNSPECIFIED]: {
+  loading: {
     status: 'unspecified',
     text: t('Unspecified'),
   },
 });
 
-// TenantState is the IDP sync state; these labels are presentation mapping, not a separate lifecycle field.
-export const tenantStatusLabelText = (state: TenantState | undefined, t: TFunction): string => {
-  const statuses = tenantStatusMap(t);
-  return statuses[state ?? TenantState.UNSPECIFIED]?.text ?? statuses[TenantState.UNSPECIFIED].text;
+export const tenantSyncStateLabelText = (state: TenantState | undefined, t: TFunction): string => {
+  switch (state) {
+    case TenantState.SYNCED:
+      return t('Synced');
+    case TenantState.PENDING:
+      return t('Pending');
+    case TenantState.FAILED:
+      return t('Failed');
+    default:
+      return t('Unspecified');
+  }
 };
 
-const TenantStatusLabel = ({ state }: TenantStatusLabelProps) => {
+const TenantStatusLabel = ({ tenantId, state, billing }: TenantStatusLabelProps) => {
   const { t } = useTranslation();
 
-  const statusMap = tenantStatusMap(t);
+  const statusMap = tenantActivationStatusMap(t);
 
-  const status = (state && statusMap[state]) || statusMap[TenantState.UNSPECIFIED];
+  const activationStatus = deriveTenantActivationStatus(tenantId, state, billing);
 
-  return <ResourceStatusLabel {...status} />;
+  return <ResourceStatusLabel {...statusMap[activationStatus]} />;
 };
 
 export default TenantStatusLabel;

@@ -1,14 +1,23 @@
+import { useState } from 'react';
 import {
   Alert,
   Button,
+  Card,
+  CardBody,
   EmptyState,
   EmptyStateBody,
+  Flex,
+  FlexItem,
   Stack,
   StackItem,
 } from '@patternfly/react-core';
+import InfoCircleIcon from '@patternfly/react-icons/dist/esm/icons/info-circle-icon';
+import SyncAltIcon from '@patternfly/react-icons/dist/esm/icons/sync-alt-icon';
 
 import { useTranslation } from '../../../../hooks/useTranslation';
 import { SelectField, type SelectFieldOption } from '../../../Form/SelectField';
+
+import './LinkBillingAccountFields.css';
 
 interface LinkBillingAccountFieldsProps {
   providerOptions: SelectFieldOption[];
@@ -19,7 +28,7 @@ interface LinkBillingAccountFieldsProps {
   isEmpty: boolean;
   allowBillingLater?: boolean;
   onSelect: (accountId: string | number) => void;
-  onRetry: () => void;
+  onRefresh: () => Promise<boolean>;
 }
 
 const LinkBillingAccountFields = ({
@@ -31,9 +40,21 @@ const LinkBillingAccountFields = ({
   isEmpty,
   allowBillingLater = true,
   onSelect,
-  onRetry,
+  onRefresh,
 }: LinkBillingAccountFieldsProps) => {
   const { t } = useTranslation();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+
+  const refresh = async () => {
+    setIsRefreshing(true);
+    setAnnouncement('');
+    const refreshed = await onRefresh();
+    setIsRefreshing(false);
+    if (refreshed) {
+      setAnnouncement(t('Billing accounts refreshed'));
+    }
+  };
 
   return (
     <Stack hasGutter>
@@ -69,6 +90,42 @@ const LinkBillingAccountFields = ({
           onSelect={onSelect}
         />
       </StackItem>
+      <StackItem>
+        <Card isCompact className="tenant-billing-refresh-hint">
+          <CardBody>
+            <Stack hasGutter>
+              <StackItem>
+                <Flex
+                  alignItems={{ default: 'alignItemsCenter' }}
+                  spaceItems={{ default: 'spaceItemsSm' }}
+                  flexWrap={{ default: 'nowrap' }}
+                >
+                  <FlexItem>
+                    <InfoCircleIcon className="tenant-billing-refresh-hint__icon" />
+                  </FlexItem>
+                  <FlexItem>{t("Don't see the right account?")}</FlexItem>
+                </Flex>
+              </StackItem>
+              <StackItem>
+                <Button
+                  variant="link"
+                  isInline
+                  icon={<SyncAltIcon />}
+                  iconPosition="end"
+                  isDisabled={isLoading || isRefreshing}
+                  aria-busy={isRefreshing || undefined}
+                  onClick={() => void refresh()}
+                >
+                  {t('Refresh list')}
+                </Button>
+                <span role="status" className="pf-v6-screen-reader">
+                  {announcement}
+                </span>
+              </StackItem>
+            </Stack>
+          </CardBody>
+        </Card>
+      </StackItem>
       {hasLoadError && (
         <StackItem>
           <Alert
@@ -80,7 +137,7 @@ const LinkBillingAccountFields = ({
                 : t('Could not load billing accounts. Try again.')
             }
             actionLinks={
-              <Button variant="link" onClick={onRetry}>
+              <Button variant="link" isDisabled={isRefreshing} onClick={() => void refresh()}>
                 {t('Retry')}
               </Button>
             }
