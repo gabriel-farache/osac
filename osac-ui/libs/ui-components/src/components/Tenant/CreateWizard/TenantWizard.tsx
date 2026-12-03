@@ -42,6 +42,7 @@ import {
 import { OSACWizardFooter } from '../../Wizard/OSACWizardFooter';
 import type { TenantBillingCreationWarningData } from '../DetailsPage/TenantBillingCreationWarning';
 import { TENANTS_LIST_PATH, tenantDetailsPath } from '../routes';
+import { currentTenantAssignment } from '../tenantBilling';
 
 export type TenantWizardStartStep = 'general' | 'billing';
 
@@ -64,15 +65,24 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
 
   const [initialValues] = useState(() => getTenantValues(tenant));
   const billingStatus = useBillingProviderStatus();
+  const isBillingConfigured = isBillingProviderConfigured(billingStatus.data?.state);
   const billingAccounts = useBillingAccounts({}, { enabled: false });
-  const billingAssignments = useTenantBillingAssignments({}, { enabled: false });
+  const billingAssignments = useTenantBillingAssignments(
+    {},
+    { enabled: Boolean(tenant) && isBillingConfigured },
+  );
   const createBillingAssignment = useCreateTenantBillingAssignment();
 
   let billingStepMode: TenantBillingStepMode = 'legacy';
   if (tenant) {
-    billingStepMode = isBillingProviderConfigured(billingStatus.data?.state)
-      ? 'provider-managed'
-      : 'legacy';
+    if (isBillingConfigured && billingAssignments.isLoading) {
+      billingStepMode = 'loading';
+    } else if (
+      isBillingConfigured &&
+      (billingAssignments.isError || currentTenantAssignment(tenant.id, billingAssignments.data))
+    ) {
+      billingStepMode = 'provider-managed';
+    }
   } else if (billingStatus.isLoading) {
     billingStepMode = 'loading';
   } else if (billingStatus.isError) {
@@ -160,12 +170,13 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
         return;
       }
 
+      const linksBilling = billingStepMode === 'available' && values.billingChoice === 'link';
       const created = await createTenant({
-        object: buildTenantCreatePayload(values, billingStepMode === 'legacy'),
+        object: buildTenantCreatePayload(values, linksBilling),
       });
       if (created.object?.id) {
         const tenantId = created.object.id;
-        if (billingStepMode === 'available' && values.billingChoice === 'link') {
+        if (linksBilling) {
           const warning = await createAssignmentForTenant(tenantId, values.billingAccountId);
           if (warning) {
             navigate(tenantDetailsPath(tenantId), { state: { billingCreationWarning: warning } });
@@ -210,7 +221,11 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
       </WizardStep>
       <WizardStep id="billing" name={t('Billing')}>
         {currentStep === 'billing' && (
-          <TenantBillingStep mode={billingStepMode} providerName={providerName} />
+          <TenantBillingStep
+            mode={billingStepMode}
+            providerKey={billingStatus.data?.providerKey}
+            providerName={providerName}
+          />
         )}
       </WizardStep>
       <WizardStep id="review" name={t('Review')}>

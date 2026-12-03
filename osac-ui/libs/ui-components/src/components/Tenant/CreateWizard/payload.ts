@@ -9,18 +9,17 @@ import {
   isBillingStepModified,
 } from './values';
 
+/** A tenant that links an account gets its ID from the provider, so the free-text ID is not sent. */
 export const buildTenantCreatePayload = (
   values: TenantValues,
-  includeExternalBillingId = true,
+  linksBilling = false,
 ): MessageInitShape<typeof TenantSchema> => ({
   metadata: {
     name: values.name,
   },
   spec: {
     domains: getTenantDomains(values),
-    ...(includeExternalBillingId
-      ? { externalBillingId: values.externalBillingId || undefined }
-      : {}),
+    ...(linksBilling ? {} : { externalBillingId: values.externalBillingId || undefined }),
   },
 });
 

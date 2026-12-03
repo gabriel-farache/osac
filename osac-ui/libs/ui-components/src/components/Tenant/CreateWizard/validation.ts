@@ -38,6 +38,17 @@ const domainSchema = (t: TFunction) =>
       (value) => !!value && isValidDomain(value),
     );
 
+// The API counts code points, so count them here too. String length would
+// reject valid ids that use astral characters.
+const externalBillingIdSchema = (t: TFunction) =>
+  Yup.string().test(
+    'max-code-points',
+    t('External billing ID must be {{max}} characters or fewer', {
+      max: EXTERNAL_BILLING_ID_MAX_LENGTH,
+    }),
+    (value) => !value || [...value].length <= EXTERNAL_BILLING_ID_MAX_LENGTH,
+  );
+
 export const getTenantSchema = (
   t: TFunction,
   billingMode: TenantBillingValidationMode = 'legacy',
@@ -52,16 +63,22 @@ export const getTenantSchema = (
       (value) => !value || isValidDomain(value),
     ),
     additionalDomains: Yup.array().of(domainSchema(t)),
-    // The API counts code points, so count them here too. String length would
-    // reject valid ids that use astral characters.
-    externalBillingId: Yup.string().test(
-      'max-code-points',
-      t('External billing ID must be {{max}} characters or fewer', {
-        max: EXTERNAL_BILLING_ID_MAX_LENGTH,
-      }),
-      (value) => !value || [...value].length <= EXTERNAL_BILLING_ID_MAX_LENGTH,
-    ),
+    // Linking takes the ID from the provider and never sends the hidden free-text value.
+    externalBillingId:
+      billingMode === 'configured'
+        ? Yup.string().when('billingChoice', {
+            is: 'link',
+            otherwise: () => externalBillingIdSchema(t),
+          })
+        : externalBillingIdSchema(t),
     billingChoice: Yup.string().oneOf(['link', 'later']).required(),
+    billingProvider:
+      billingMode === 'configured'
+        ? Yup.string().when('billingChoice', {
+            is: 'link',
+            then: (schema) => schema.required(t('Select a billing provider')),
+          })
+        : Yup.string(),
     billingAccountId:
       billingMode === 'configured'
         ? Yup.string().when('billingChoice', {
@@ -103,7 +120,7 @@ export const tenantStepHasErrors = (
     case 'general':
       return Boolean(errors.name || errors.primaryDomain || errors.additionalDomains);
     case 'billing':
-      return Boolean(errors.externalBillingId || errors.billingAccountId);
+      return Boolean(errors.externalBillingId || errors.billingProvider || errors.billingAccountId);
     default:
       return false;
   }

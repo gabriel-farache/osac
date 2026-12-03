@@ -10,6 +10,8 @@ export interface TenantValues {
   additionalDomains: string[];
   externalBillingId: string;
   billingChoice: TenantBillingChoice;
+  /** Form-only provider key for the link section. It is never sent to the API. */
+  billingProvider: string;
   billingAccountId: string;
   billingAccountName: string;
 }
@@ -23,6 +25,7 @@ export const getTenantValues = (tenant?: Tenant): TenantValues => {
     additionalDomains: domains.slice(1),
     externalBillingId: tenant?.spec?.externalBillingId ?? '',
     billingChoice: 'link',
+    billingProvider: '',
     billingAccountId: '',
     billingAccountName: '',
   };

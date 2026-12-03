@@ -25,6 +25,7 @@ import { renderWithProviders } from '../../test-utils/TestProviders';
 
 const EXTERNAL_ID = 'ext-id-list-7f3a9c21';
 const LEGACY_ID = 'LEGACY-ID-123';
+const UNLINKED_ID = 'UNLINKED-ID-789';
 const CONNECTED_LABEL = 'Linked M360 billing account: Production account';
 
 vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
@@ -78,7 +79,7 @@ const tenantFixtures = [
   create(TenantSchema, {
     id: 'tenant-none',
     metadata: { name: 'unlinked-tenant' },
-    spec: { domains: ['unlinked.example.com'] },
+    spec: { domains: ['unlinked.example.com'], externalBillingId: UNLINKED_ID },
   }),
   create(TenantSchema, {
     id: 'tenant-failed',
@@ -169,7 +170,7 @@ describe('TenantListPage with billing off', () => {
     expect(screen.getByRole('columnheader', { name: 'External billing ID' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Billing' })).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Add external billing ID for unlinked-tenant' }),
+      screen.getByRole('button', { name: 'Edit external billing ID for unlinked-tenant' }),
     ).toBeInTheDocument();
     expect(calls).toEqual({ accounts: 0, assignments: 0 });
     expect(billingRpcMethods(rpcSpy, [BillingAccounts, TenantBillingAssignments])).toEqual([]);
@@ -239,7 +240,24 @@ describe('TenantListPage with billing configured', () => {
     expect(document.body.textContent).not.toContain(EXTERNAL_ID);
     expect(document.body.textContent).not.toContain('acct-prod');
     expect(document.body.textContent).not.toContain(LEGACY_ID);
-    expect(screen.queryByRole('button', { name: /billing ID for/ })).not.toBeInTheDocument();
+    expect(
+      within(rowFor('connected-tenant')).queryByRole('button', { name: /billing ID for/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the not-linked state and the free-text ID for a tenant without an assignment', async () => {
+    renderTenantList();
+
+    expect(await screen.findByText(UNLINKED_ID)).toBeInTheDocument();
+    expect(
+      within(rowFor('unlinked-tenant')).getByText('Billing not linked yet'),
+    ).toBeInTheDocument();
+    expect(
+      within(rowFor('unlinked-tenant')).getByRole('button', {
+        name: 'Edit external billing ID for unlinked-tenant',
+      }),
+    ).toBeInTheDocument();
+    expect(within(rowFor('pending-tenant')).queryByText(UNLINKED_ID)).not.toBeInTheDocument();
   });
 
   it('shows the same billing states in the card view', async () => {
@@ -248,6 +266,7 @@ describe('TenantListPage with billing configured', () => {
 
     expect(await screen.findByText('Billing pending')).toBeInTheDocument();
     expect(screen.getByText('Billing not linked yet')).toBeInTheDocument();
+    expect(screen.getByText(UNLINKED_ID)).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(EXTERNAL_ID);
   });
 

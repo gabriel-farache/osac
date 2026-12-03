@@ -66,6 +66,51 @@ describe('getTenantSchema', () => {
     expect(errorsOf({ primaryDomain: '10.0.0.1' })).toHaveProperty('primaryDomain');
   });
 
+  it('requires a billing provider for configured link-now only', () => {
+    const configuredSchema = getTenantSchema(t, 'configured');
+    const baseValues = {
+      name: 'acme',
+      primaryDomain: '',
+      additionalDomains: [],
+      externalBillingId: '',
+      billingAccountId: 'account-1',
+    };
+
+    expect(() =>
+      configuredSchema.validateSync({ ...baseValues, billingChoice: 'link', billingProvider: '' }),
+    ).toThrow('Select a billing provider');
+    expect(() =>
+      configuredSchema.validateSync({
+        ...baseValues,
+        billingChoice: 'link',
+        billingProvider: 'm360',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      configuredSchema.validateSync({ ...baseValues, billingChoice: 'later', billingProvider: '' }),
+    ).not.toThrow();
+  });
+
+  it('skips the hidden free-text ID while linking, but checks it for set-up-later', () => {
+    const configuredSchema = getTenantSchema(t, 'configured');
+    const tooLong = 'A'.repeat(EXTERNAL_BILLING_ID_MAX_LENGTH + 1);
+    const baseValues = {
+      name: 'acme',
+      primaryDomain: '',
+      additionalDomains: [],
+      billingAccountId: 'account-1',
+      billingProvider: 'm360',
+      externalBillingId: tooLong,
+    };
+
+    expect(() =>
+      configuredSchema.validateSync({ ...baseValues, billingChoice: 'link' }),
+    ).not.toThrow();
+    expect(() => configuredSchema.validateSync({ ...baseValues, billingChoice: 'later' })).toThrow(
+      'External billing ID must be {{max}} characters or fewer',
+    );
+  });
+
   it('accepts a valid primary domain', () => {
     expect(errorsOf({ primaryDomain: 'acme.example.com' })).not.toHaveProperty('primaryDomain');
   });

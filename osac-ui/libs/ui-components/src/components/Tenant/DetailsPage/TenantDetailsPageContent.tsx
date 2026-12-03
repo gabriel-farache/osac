@@ -32,6 +32,7 @@ import { useTranslation } from '../../../hooks/useTranslation';
 import { displayValue } from '../../../utils/detailFormatters';
 import { Timestamp } from '../../Primitives/Timestamp';
 import { ResourceDetailHeader } from '../../Resource/ResourceDetailHeader';
+import { showsFreeTextBillingId } from '../tenantBilling';
 import TenantStatusLabel from '../TenantStatusLabel';
 import type { TenantBilling } from '../useTenantBilling';
 
@@ -103,7 +104,7 @@ const TenantDetailsPageContent = ({
                       )}
                     </DescriptionListDescription>
                   </DescriptionListGroup>
-                  {!billing.configured && (
+                  {showsFreeTextBillingId(tenant.id, billing) && (
                     <DescriptionListGroup>
                       <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
                       <DescriptionListDescription>

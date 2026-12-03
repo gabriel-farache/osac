@@ -7,6 +7,7 @@ import {
   TenantBillingAssignmentConnectionState,
 } from '@osac/types/private';
 
+import type { TenantBilling } from './useTenantBilling';
 import { isCurrentAssignment } from '../Billing/billingAssignment';
 
 interface TenantBillingData {
@@ -29,6 +30,16 @@ export const currentTenantAssignment = (
   assignments.find(
     (assignment) => assignment.metadata?.tenant === tenantId && isCurrentAssignment(assignment),
   );
+
+/** A tenant without a current assignment keeps its free-text ID, even when billing is configured. */
+export const showsFreeTextBillingId = (
+  tenantId: string,
+  billing: Pick<TenantBilling, 'configured' | 'isLoading' | 'listError' | 'assignments'>,
+): boolean =>
+  !billing.configured ||
+  (!billing.isLoading &&
+    !billing.listError &&
+    !currentTenantAssignment(tenantId, billing.assignments));
 
 export const tenantBillingState = (
   tenantId: string,

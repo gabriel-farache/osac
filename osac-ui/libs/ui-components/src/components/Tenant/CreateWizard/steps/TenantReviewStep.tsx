@@ -33,6 +33,7 @@ const TenantReviewStep = ({
   const { values } = useFormikContext<TenantValues>();
   const externalBillingId = values.externalBillingId;
   const additionalDomains = values.additionalDomains.filter(Boolean);
+  const linksBilling = billingMode === 'configured' && values.billingChoice === 'link';
 
   if (tenant) {
     const changes: Array<{ label: string; before: string; after: string }> = [];
@@ -127,18 +128,11 @@ const TenantReviewStep = ({
               </DescriptionListDescription>
             </DescriptionListGroup>
           )}
-          {billingMode === 'legacy' ? (
-            <DescriptionListGroup>
-              <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
-              <DescriptionListDescription>
-                {externalBillingId || t('Not set — can add later')}
-              </DescriptionListDescription>
-            </DescriptionListGroup>
-          ) : (
+          {billingMode !== 'legacy' && (
             <DescriptionListGroup>
               <DescriptionListTerm>{t('Billing')}</DescriptionListTerm>
               <DescriptionListDescription>
-                {billingMode === 'configured' && values.billingChoice === 'link' ? (
+                {linksBilling ? (
                   <>
                     <span>{providerName}</span>
                     {' — '}
@@ -147,6 +141,14 @@ const TenantReviewStep = ({
                 ) : (
                   t('Set up billing later')
                 )}
+              </DescriptionListDescription>
+            </DescriptionListGroup>
+          )}
+          {(billingMode === 'legacy' || (!linksBilling && externalBillingId)) && (
+            <DescriptionListGroup>
+              <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
+              <DescriptionListDescription>
+                {externalBillingId || t('Not set — can add later')}
               </DescriptionListDescription>
             </DescriptionListGroup>
           )}

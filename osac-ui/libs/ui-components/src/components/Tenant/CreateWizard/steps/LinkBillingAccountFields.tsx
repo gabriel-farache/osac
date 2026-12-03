@@ -11,6 +11,7 @@ import { useTranslation } from '../../../../hooks/useTranslation';
 import { SelectField, type SelectFieldOption } from '../../../Form/SelectField';
 
 interface LinkBillingAccountFieldsProps {
+  providerOptions: SelectFieldOption[];
   options: SelectFieldOption[];
   providerName: string;
   isLoading: boolean;
@@ -21,6 +22,7 @@ interface LinkBillingAccountFieldsProps {
 }
 
 const LinkBillingAccountFields = ({
+  providerOptions,
   options,
   providerName,
   isLoading,
@@ -33,6 +35,19 @@ const LinkBillingAccountFields = ({
 
   return (
     <Stack hasGutter>
+      <StackItem>
+        <SelectField
+          name="billingProvider"
+          label={t('Billing provider')}
+          fieldId="tenant-billing-provider"
+          options={providerOptions}
+          isRequired
+          autoSelectSingleOption
+          helperText={t('Link an existing {{provider}} billing account to this tenant.', {
+            provider: providerName,
+          })}
+        />
+      </StackItem>
       <StackItem>
         <SelectField
           name="billingAccountId"

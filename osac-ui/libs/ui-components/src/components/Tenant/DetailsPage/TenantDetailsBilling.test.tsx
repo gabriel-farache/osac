@@ -30,6 +30,7 @@ import { tenantDetailsPath } from '../routes';
 
 const EXTERNAL_ID = 'ext-id-details-7f3a9c21';
 const LEGACY_ID = 'LEGACY-ID-456';
+const UNLINKED_ID = 'UNLINKED-ID-789';
 const RAW_PROVIDER_TEXT = 'raw provider body token-9d2e';
 const CONNECTED_LABEL = 'Linked M360 billing account: Production account';
 const CONFLICT_COPY =
@@ -109,7 +110,7 @@ const tenants = [
   create(TenantSchema, {
     id: 'tenant-none',
     metadata: { name: 'unlinked-tenant' },
-    spec: { domains: ['unlinked.example.com'] },
+    spec: { domains: ['unlinked.example.com'], externalBillingId: UNLINKED_ID },
   }),
 ];
 
@@ -226,6 +227,14 @@ describe('TenantDetailsPage billing', () => {
     expect(document.body.textContent).not.toContain(EXTERNAL_ID);
     expect(calls).toEqual({ accounts: 1, assignments: 1 });
     expect(billingRpcNames(rpcSpy).filter((name) => /\.(get|delete)$/.test(name))).toEqual([]);
+  });
+
+  it('keeps the free-text ID visible for a tenant without a current assignment', async () => {
+    renderDetails('tenant-none');
+
+    expect(await screen.findByRole('button', { name: 'Link billing account' })).toBeInTheDocument();
+    expect(screen.getByText('External billing ID')).toBeInTheDocument();
+    expect(screen.getByText(UNLINKED_ID)).toBeInTheDocument();
   });
 
   it('shows pending with the ID in the remediation panel and re-submits explicitly', async () => {

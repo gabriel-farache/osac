@@ -1,4 +1,4 @@
-import { Content, FormGroup, Spinner, Stack, StackItem, TextInput } from '@patternfly/react-core';
+import { Content, Spinner, Stack, StackItem } from '@patternfly/react-core';
 import { useFormikContext } from 'formik';
 
 import BillingStepStatusAlert from './BillingStepStatusAlert';
@@ -22,15 +22,30 @@ export type TenantBillingStepMode =
 
 interface TenantBillingStepProps {
   mode: TenantBillingStepMode;
+  providerKey?: string;
   providerName?: string;
 }
 
-const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) => {
+const TenantBillingStep = ({
+  mode,
+  providerKey = '',
+  providerName = '',
+}: TenantBillingStepProps) => {
   const { t } = useTranslation();
   const { values, setFieldValue } = useFormikContext<TenantValues>();
   const shouldLoadAccounts = mode === 'available' && values.billingChoice === 'link';
   const accountsQuery = useBillingAccounts({}, { enabled: shouldLoadAccounts });
   const assignmentsQuery = useTenantBillingAssignments({}, { enabled: shouldLoadAccounts });
+
+  const renderExternalBillingIdField = (helperText?: string) => (
+    <TextField
+      name="externalBillingId"
+      label={t('External billing ID')}
+      fieldId="tenant-external-billing-id"
+      placeholder={t('e.g. A00078421')}
+      helperText={helperText}
+    />
+  );
 
   if (mode === 'legacy') {
     return (
@@ -43,14 +58,7 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
           </Content>
         </StackItem>
         <StackItem>
-          <OsacForm>
-            <TextField
-              name="externalBillingId"
-              label={t('External billing ID')}
-              fieldId="tenant-external-billing-id"
-              placeholder={t('e.g. A00078421')}
-            />
-          </OsacForm>
+          <OsacForm>{renderExternalBillingIdField()}</OsacForm>
         </StackItem>
       </Stack>
     );
@@ -80,6 +88,7 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
   }
 
   const selectedChoice = mode === 'available' ? values.billingChoice : 'later';
+  const isLinking = selectedChoice === 'link';
   const choices = mode === 'available' ? (['link', 'later'] as const) : (['later'] as const);
   const choiceOptions = choices.map((choice) => {
     const isLink = choice === 'link';
@@ -124,19 +133,6 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
           </StackItem>
         )}
 
-        {mode === 'available' && (
-          <StackItem>
-            <FormGroup label={t('Billing provider')} fieldId="tenant-billing-provider">
-              <TextInput
-                id="tenant-billing-provider"
-                aria-label={t('Billing provider')}
-                value={providerName}
-                readOnly
-              />
-            </FormGroup>
-          </StackItem>
-        )}
-
         <StackItem>
           <CardRadioField
             name="billingChoice"
@@ -148,9 +144,10 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
           />
         </StackItem>
 
-        {mode === 'available' && selectedChoice === 'link' && (
+        {isLinking ? (
           <StackItem>
             <LinkBillingAccountFields
+              providerOptions={[{ value: providerKey, label: providerName }]}
               options={accountOptions}
               providerName={providerName}
               isLoading={isLoading}
@@ -159,6 +156,10 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
               onSelect={handleAccountSelect}
               onRetry={retryLists}
             />
+          </StackItem>
+        ) : (
+          <StackItem>
+            {renderExternalBillingIdField(t('Optional. Not checked against the platform.'))}
           </StackItem>
         )}
       </Stack>
