@@ -17,6 +17,7 @@ interface LinkBillingAccountFieldsProps {
   isLoading: boolean;
   hasLoadError: boolean;
   isEmpty: boolean;
+  allowBillingLater?: boolean;
   onSelect: (accountId: string | number) => void;
   onRetry: () => void;
 }
@@ -28,6 +29,7 @@ const LinkBillingAccountFields = ({
   isLoading,
   hasLoadError,
   isEmpty,
+  allowBillingLater = true,
   onSelect,
   onRetry,
 }: LinkBillingAccountFieldsProps) => {
@@ -72,7 +74,11 @@ const LinkBillingAccountFields = ({
           <Alert
             variant="danger"
             isInline
-            title={t('Could not load billing accounts. Try again, or choose Set up billing later.')}
+            title={
+              allowBillingLater
+                ? t('Could not load billing accounts. Try again, or choose Set up billing later.')
+                : t('Could not load billing accounts. Try again.')
+            }
             actionLinks={
               <Button variant="link" onClick={onRetry}>
                 {t('Retry')}

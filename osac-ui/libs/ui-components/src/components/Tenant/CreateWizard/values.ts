@@ -1,4 +1,4 @@
-import type { Tenant } from '@osac/types/private';
+import type { BillingAccount, Tenant, TenantBillingAssignment } from '@osac/types/private';
 
 export const EXTERNAL_BILLING_ID_MAX_LENGTH = 256;
 
@@ -16,8 +16,14 @@ export interface TenantValues {
   billingAccountName: string;
 }
 
-export const getTenantValues = (tenant?: Tenant): TenantValues => {
+export const getTenantValues = (
+  tenant?: Tenant,
+  currentAssignment?: TenantBillingAssignment,
+  providerKey = '',
+  currentAccount?: BillingAccount,
+): TenantValues => {
   const domains = tenant?.spec?.domains ?? [];
+  const billingAccount = currentAssignment?.spec?.billingAccount;
 
   return {
     name: tenant?.metadata?.name ?? '',
@@ -25,9 +31,9 @@ export const getTenantValues = (tenant?: Tenant): TenantValues => {
     additionalDomains: domains.slice(1),
     externalBillingId: tenant?.spec?.externalBillingId ?? '',
     billingChoice: 'link',
-    billingProvider: '',
-    billingAccountId: '',
-    billingAccountName: '',
+    billingProvider: providerKey,
+    billingAccountId: billingAccount?.id ?? '',
+    billingAccountName: currentAccount?.status?.displayName ?? billingAccount?.name ?? '',
   };
 };
 
@@ -41,4 +47,7 @@ export const areDomainsModified = (values: TenantValues, initialValues: TenantVa
   values.additionalDomains.join('\n') !== initialValues.additionalDomains.join('\n');
 
 export const isBillingStepModified = (values: TenantValues, initialValues: TenantValues): boolean =>
-  values.externalBillingId !== initialValues.externalBillingId;
+  values.externalBillingId !== initialValues.externalBillingId ||
+  values.billingChoice !== initialValues.billingChoice ||
+  values.billingProvider !== initialValues.billingProvider ||
+  values.billingAccountId !== initialValues.billingAccountId;

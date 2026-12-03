@@ -3,9 +3,10 @@ import { type MessageInitShape, create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { screen, waitFor, within } from '@testing-library/react';
-import userEvent, { type UserEvent } from '@testing-library/user-event';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { Secrets } from '@osac/types';
 import {
   BillingAccountSchema,
   BillingAccountState,
@@ -15,9 +16,9 @@ import {
   TenantBillingAssignmentConnectionState,
   TenantBillingAssignmentSchema,
   TenantBillingAssignments,
-  type TenantBillingAssignmentsCreateRequest,
   type TenantBillingAssignmentsUpdateRequest,
   TenantSchema,
+  TenantState,
 } from '@osac/types/private';
 import {
   type MockTransportOverrides,
@@ -108,16 +109,19 @@ const tenants = [
       creationTimestamp: timestampFromDate(new Date('2026-06-18T13:00:00Z')),
     },
     spec: { domains: ['connected.example.com'], externalBillingId: LEGACY_ID },
+    status: { state: TenantState.SYNCED, idpTenantName: 'connected-idp' },
   }),
   create(TenantSchema, {
     id: 'tenant-pending',
     metadata: { name: 'pending-tenant' },
     spec: { domains: ['pending.example.com'] },
+    status: { state: TenantState.PENDING, idpTenantName: 'pending-idp' },
   }),
   create(TenantSchema, {
     id: 'tenant-none',
     metadata: { name: 'unlinked-tenant' },
     spec: { domains: ['unlinked.example.com'], externalBillingId: UNLINKED_ID },
+    status: { state: TenantState.FAILED, idpTenantName: 'failed-idp' },
   }),
 ];
 
@@ -155,7 +159,6 @@ const renderDetails = (
   }: { status?: BillingProviderState; overrides?: MockTransportOverrides } = {},
 ) => {
   const calls = { accounts: 0, assignments: 0 };
-  const creates: TenantBillingAssignmentsCreateRequest[] = [];
   const updates: TenantBillingAssignmentsUpdateRequest[] = [];
   const transport = createMockConnectTransport(
     { tenants },
@@ -170,13 +173,6 @@ const renderDetails = (
       onTenantBillingAssignmentsList: (req) => {
         calls.assignments += 1;
         return overrides.onTenantBillingAssignmentsList?.(req) ?? { items: assignments };
-      },
-      onTenantBillingAssignmentCreate: (req) => {
-        creates.push(req);
-        return (
-          overrides.onTenantBillingAssignmentCreate?.(req) ??
-          savedAssignment(req.object, TenantBillingAssignmentConnectionState.CONNECTED)
-        );
       },
       onTenantBillingAssignmentUpdate: (req) => {
         updates.push(req);
@@ -195,17 +191,7 @@ const renderDetails = (
     </Routes>,
     { transport, routerEntries: [tenantDetailsPath(tenantId)] },
   );
-  return { ...view, calls, creates, updates, rpcSpy };
-};
-
-const chooseDialogOption = async (
-  user: UserEvent,
-  dialog: HTMLElement,
-  field: string,
-  option: string,
-) => {
-  await user.click(within(dialog).getByRole('button', { name: field }));
-  await user.click(await screen.findByRole('option', { name: new RegExp(`^${option} \\(`) }));
+  return { ...view, calls, updates, rpcSpy };
 };
 
 const billingRpcNames = (rpcSpy: ReturnType<typeof renderDetails>['rpcSpy']) =>
@@ -221,12 +207,13 @@ const countOccurrences = (text: string, needle: string) => text.split(needle).le
 
 describe('TenantDetailsPage billing', () => {
   it('groups tenant status, domains, registered time, and billing under Overview', async () => {
-    renderDetails('tenant-connected');
+    const { rpcSpy } = renderDetails('tenant-connected');
 
     const overview = await screen.findByRole('region', { name: 'Overview' });
 
     expect(within(overview).getByText('Status')).toBeInTheDocument();
-    expect(within(overview).getByText('Unspecified')).toBeInTheDocument();
+    expect(within(overview).getByText('Active')).toBeInTheDocument();
+    expect(within(overview).queryByText('Synced')).not.toBeInTheDocument();
     expect(within(overview).getByText('Domains')).toBeInTheDocument();
     expect(within(overview).getByText('connected.example.com')).toBeInTheDocument();
     expect(within(overview).getByText('Registered')).toBeInTheDocument();
@@ -237,6 +224,24 @@ describe('TenantDetailsPage billing', () => {
     ).toContain('2026-06-18T13:00:00.000Z');
     expect(within(overview).getByText('Billing')).toBeInTheDocument();
     expect(within(overview).getByText(CONNECTED_LABEL)).toBeInTheDocument();
+
+    const setup = await screen.findByRole('region', { name: 'Tenant setup' });
+    expect(within(setup).getByText('Tenant created')).toBeInTheDocument();
+    expect(within(setup).getByRole('time')).toHaveAttribute('datetime', '2026-06-18T13:00:00.000Z');
+    expect(within(setup).getByText('Billing account')).toBeInTheDocument();
+    expect(within(setup).getByText('Production account')).toBeInTheDocument();
+    expect(within(setup).getByText('Identity provider')).toBeInTheDocument();
+    expect(within(setup).getByText(/connected-idp/)).toBeInTheDocument();
+    expect(within(setup).getByText(/Active/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('SAML');
+    expect(document.body.textContent).not.toContain('Provider admin');
+    expect(screen.queryByText('Credentials')).not.toBeInTheDocument();
+    expect(
+      rpcSpy.mock.calls.some(
+        ([method]) =>
+          method.parent.typeName === Secrets.typeName && method.name.toLowerCase() === 'get',
+      ),
+    ).toBe(false);
   });
 
   it('opens the Actions menu with Edit and Remove and keeps the removal confirmation', async () => {
@@ -275,7 +280,7 @@ describe('TenantDetailsPage billing', () => {
 
     expect(await screen.findByText(CONNECTED_LABEL)).toBeInTheDocument();
     expect(screen.getByText('Effective interval')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reassign' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Link billing account' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('region', { name: 'Billing assignment remediation' }),
@@ -290,9 +295,12 @@ describe('TenantDetailsPage billing', () => {
   it('keeps the free-text ID visible for a tenant without a current assignment', async () => {
     renderDetails('tenant-none');
 
-    expect(await screen.findByRole('button', { name: 'Link billing account' })).toBeInTheDocument();
+    const setup = await screen.findByRole('region', { name: 'Tenant setup' });
+    expect(within(setup).getByText(/Failed.*failed-idp/)).toBeInTheDocument();
     expect(screen.getByText('External billing ID')).toBeInTheDocument();
     expect(screen.getByText(UNLINKED_ID)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Link billing account' })).not.toBeInTheDocument();
   });
 
   it('shows pending with the ID in the remediation panel and re-submits explicitly', async () => {
@@ -304,8 +312,13 @@ describe('TenantDetailsPage billing', () => {
       },
     });
 
-    expect(await screen.findByText('Billing pending')).toBeInTheDocument();
+    const setup = await screen.findByRole('region', { name: 'Tenant setup' });
+    expect(within(setup).getByText('Billing pending')).toBeInTheDocument();
+    expect(within(setup).getByText(/Pending activation.*pending-idp/)).toBeInTheDocument();
     const panel = await screen.findByRole('region', { name: 'Billing assignment remediation' });
+    expect(within(panel).getByRole('button', { name: 'Re-submit assignment' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Link billing account' })).not.toBeInTheDocument();
     expect(within(panel).getByText(EXTERNAL_ID)).toBeInTheDocument();
     expect(countOccurrences(document.body.textContent ?? '', EXTERNAL_ID)).toBe(1);
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
@@ -319,71 +332,6 @@ describe('TenantDetailsPage billing', () => {
     expect(updates[0].updateMask?.paths).toEqual(['spec.billing_account']);
     expect(await screen.findByText('Assignment re-submitted: Billing pending')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/provider (was )?updated/i);
-  });
-
-  it('leaves accounts without an account number out of the link options', async () => {
-    const user = userEvent.setup();
-    renderDetails('tenant-none', {
-      overrides: {
-        onBillingAccountsList: () => ({
-          items: [
-            ...accounts,
-            create(BillingAccountSchema, {
-              id: 'acct-unnumbered',
-              status: { displayName: 'Unnumbered account', state: BillingAccountState.ACTIVE },
-            }),
-          ],
-        }),
-      },
-    });
-
-    await user.click(await screen.findByRole('button', { name: 'Link billing account' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Link billing account' });
-    await user.click(within(dialog).getByRole('button', { name: 'Billing account' }));
-    expect(await screen.findByRole('option', { name: /^Spare account \(/ })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /Unnumbered account/ })).not.toBeInTheDocument();
-  });
-
-  it('offers Link billing account for an unlinked tenant with the tenant fixed', async () => {
-    const user = userEvent.setup();
-    const { creates, rpcSpy } = renderDetails('tenant-none');
-
-    await user.click(await screen.findByRole('button', { name: 'Link billing account' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Link billing account' });
-    expect(within(dialog).queryByRole('button', { name: 'Tenant' })).not.toBeInTheDocument();
-
-    await chooseDialogOption(user, dialog, 'Billing account', 'Spare account');
-    await user.click(within(dialog).getByRole('button', { name: 'Assign' }));
-
-    await waitFor(() => expect(creates).toHaveLength(1));
-    expect(creates[0].object?.metadata?.tenant).toBe('tenant-none');
-    expect(creates[0].object?.spec?.billingAccount?.id).toBe('acct-spare');
-    expect(await screen.findByText('Assignment saved: Billing connected')).toBeInTheDocument();
-    expect(billingRpcNames(rpcSpy).filter((name) => /\.(get|delete)$/.test(name))).toEqual([]);
-  });
-
-  it('requires interval-close confirmation before reassigning a linked tenant', async () => {
-    const user = userEvent.setup();
-    const { updates } = renderDetails('tenant-connected');
-
-    await user.click(await screen.findByRole('button', { name: 'Reassign' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Reassign tenant' });
-    await chooseDialogOption(user, dialog, 'Billing account', 'Spare account');
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-
-    expect(
-      within(dialog).getByText(
-        'The current billing interval closes and a new interval starts now.',
-      ),
-    ).toBeInTheDocument();
-    expect(updates).toHaveLength(0);
-
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm reassign' }));
-
-    await waitFor(() => expect(updates).toHaveLength(1));
-    expect(updates[0].object?.metadata?.tenant).toBe('tenant-connected');
-    expect(updates[0].object?.spec?.billingAccount?.id).toBe('acct-spare');
-    expect(await screen.findByText('Assignment reassigned: Billing connected')).toBeInTheDocument();
   });
 
   it('shows a correlation conflict with only its reason code and the fixed copy', async () => {
@@ -418,7 +366,10 @@ describe('TenantDetailsPage billing', () => {
     expect(await screen.findByText('External billing ID')).toBeInTheDocument();
     expect(screen.getByText(LEGACY_ID)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Link billing account' })).not.toBeInTheDocument();
     expect(screen.queryByText('Effective interval')).not.toBeInTheDocument();
+    const setup = await screen.findByRole('region', { name: 'Tenant setup' });
+    expect(within(setup).queryByText('Billing account')).not.toBeInTheDocument();
     expect(calls).toEqual({ accounts: 0, assignments: 0 });
     expect(billingRpcNames(rpcSpy)).toEqual([]);
   });

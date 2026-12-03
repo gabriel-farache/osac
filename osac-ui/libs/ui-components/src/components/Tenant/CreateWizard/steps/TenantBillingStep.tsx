@@ -1,5 +1,7 @@
-import { Content, Spinner, Stack, StackItem } from '@patternfly/react-core';
+import { Alert, Content, Spinner, Stack, StackItem } from '@patternfly/react-core';
 import { useFormikContext } from 'formik';
+
+import type { TenantBillingAssignment } from '@osac/types/private';
 
 import BillingStepStatusAlert from './BillingStepStatusAlert';
 import LinkBillingAccountFields from './LinkBillingAccountFields';
@@ -13,23 +15,27 @@ import { TenantValues } from '../values';
 
 export type TenantBillingStepMode =
   | 'legacy'
-  | 'provider-managed'
   | 'loading'
   | 'status-error'
   | 'permission-denied'
   | 'unavailable'
+  | 'assignment-error'
   | 'available';
 
 interface TenantBillingStepProps {
   mode: TenantBillingStepMode;
   providerKey?: string;
   providerName?: string;
+  isEdit?: boolean;
+  currentAssignment?: TenantBillingAssignment;
 }
 
 const TenantBillingStep = ({
   mode,
   providerKey = '',
   providerName = '',
+  isEdit = false,
+  currentAssignment,
 }: TenantBillingStepProps) => {
   const { t } = useTranslation();
   const { values, setFieldValue } = useFormikContext<TenantValues>();
@@ -64,13 +70,13 @@ const TenantBillingStep = ({
     );
   }
 
-  if (mode === 'provider-managed') {
+  if (mode === 'assignment-error') {
     return (
-      <Content component="p">
+      <Alert variant="warning" isInline title={t('Billing assignment could not be verified')}>
         {t(
-          'The External billing ID is provided by the billing provider. Manage the billing account from the tenant details.',
+          'The current billing assignment could not be verified. Billing changes are unavailable.',
         )}
-      </Content>
+      </Alert>
     );
   }
 
@@ -89,7 +95,12 @@ const TenantBillingStep = ({
 
   const selectedChoice = mode === 'available' ? values.billingChoice : 'later';
   const isLinking = selectedChoice === 'link';
-  const choices = mode === 'available' ? (['link', 'later'] as const) : (['later'] as const);
+  const choices =
+    mode === 'available'
+      ? currentAssignment
+        ? (['link'] as const)
+        : (['link', 'later'] as const)
+      : (['later'] as const);
   const choiceOptions = choices.map((choice) => {
     const isLink = choice === 'link';
     return {
@@ -97,12 +108,19 @@ const TenantBillingStep = ({
       title: isLink ? t('Link a billing account now') : t('Set up billing later'),
       description: isLink
         ? t('Recommended when the account is already available on a billing platform.')
-        : t('Register without billing now and link an account from tenant details later.'),
+        : isEdit
+          ? t('Save without billing now and link an account later.')
+          : t('Register without billing now and link an account from tenant details later.'),
     };
   });
   const accounts = accountsQuery.data ?? [];
   const assignments = assignmentsQuery.data ?? [];
-  const accountOptions = billingAccountSelectOptions(accounts, assignments, t);
+  const accountOptions = billingAccountSelectOptions(
+    accounts,
+    assignments,
+    t,
+    currentAssignment?.id,
+  );
   const isLoading = shouldLoadAccounts && (accountsQuery.isLoading || assignmentsQuery.isLoading);
   const hasLoadError = shouldLoadAccounts && (accountsQuery.isError || assignmentsQuery.isError);
   const isEmpty = shouldLoadAccounts && !isLoading && !hasLoadError && accounts.length === 0;
@@ -122,14 +140,18 @@ const TenantBillingStep = ({
         {mode === 'available' ? (
           <StackItem>
             <Content component="p">
-              {t(
-                'Billing is optional at registration. Link an account now, or finish and set it up later.',
-              )}
+              {currentAssignment
+                ? t('Keep the current billing account or select a different account.')
+                : isEdit
+                  ? t('Link a billing account to this tenant, or set it up later.')
+                  : t(
+                      'Billing is optional at registration. Link an account now, or finish and set it up later.',
+                    )}
             </Content>
           </StackItem>
         ) : (
           <StackItem>
-            <BillingStepStatusAlert mode={mode} />
+            <BillingStepStatusAlert mode={mode} isEdit={isEdit} />
           </StackItem>
         )}
 
@@ -150,6 +172,7 @@ const TenantBillingStep = ({
               providerOptions={[{ value: providerKey, label: providerName }]}
               options={accountOptions}
               providerName={providerName}
+              allowBillingLater={!currentAssignment}
               isLoading={isLoading}
               hasLoadError={hasLoadError}
               isEmpty={isEmpty}

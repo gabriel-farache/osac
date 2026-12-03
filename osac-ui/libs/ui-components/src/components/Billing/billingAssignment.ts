@@ -33,8 +33,13 @@ export const billingAccountSelectOptions = (
   accounts: BillingAccount[],
   assignments: TenantBillingAssignment[],
   t: TFunction,
+  ignoredAssignmentId?: string,
 ): SelectFieldOption[] => {
-  const linkedAccountIds = currentLinkedAccountIds(assignments);
+  const linkedAccountIds = currentLinkedAccountIds(
+    ignoredAssignmentId
+      ? assignments.filter((assignment) => assignment.id !== ignoredAssignmentId)
+      : assignments,
+  );
   return accounts.map((account) => {
     const alreadyLinked = linkedAccountIds.has(account.id);
     const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);

@@ -3,25 +3,18 @@ import { useState } from 'react';
 import type { TenantBillingAssignment } from '@osac/types/private';
 
 import {
-  assignmentSelectionError,
   assignmentUpdateObject,
-  createAssignmentAfterRevalidation,
   isCurrentAssignment,
   refetchBillingLists,
 } from './billingAssignment';
 import {
   useBillingAccounts,
-  useCreateTenantBillingAssignment,
   useTenantBillingAssignments,
   useUpdateTenantBillingAssignment,
 } from '../../api/v1/billing';
 import { tenantBillingAssignmentStateLabel } from '../../api/v1/billing-account';
 import { type SafeBillingError, mapBillingConnectError } from '../../api/v1/billing-errors';
 import { useTranslation } from '../../hooks/useTranslation';
-
-type BillingDialogState =
-  | { mode: 'assign' }
-  | { mode: 'reassign'; assignment: TenantBillingAssignment };
 
 interface BillingAssignmentActionsOptions {
   refetchAccounts: ReturnType<typeof useBillingAccounts>['refetch'];
@@ -33,24 +26,13 @@ export const useBillingAssignmentActions = ({
   refetchAssignments,
 }: BillingAssignmentActionsOptions) => {
   const { t } = useTranslation();
-  const createAssignment = useCreateTenantBillingAssignment();
   const updateAssignment = useUpdateTenantBillingAssignment();
-  const [dialog, setDialog] = useState<BillingDialogState | null>(null);
   const [operationError, setOperationError] = useState<SafeBillingError>();
   const [operationResult, setOperationResult] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resubmittingAssignmentId, setResubmittingAssignmentId] = useState('');
 
   const refreshBillingLists = () => refetchBillingLists(refetchAccounts, refetchAssignments);
-
-  const loadFreshBillingLists = async () => {
-    const result = await refreshBillingLists();
-    if (!result.ok) {
-      setOperationError(result.error);
-      return undefined;
-    }
-    return result;
-  };
 
   const beginOperation = () => {
     setOperationError(undefined);
@@ -61,82 +43,6 @@ export const useBillingAssignmentActions = ({
   const failOperation = async (error: unknown) => {
     setOperationError(mapBillingConnectError(error));
     await refreshBillingLists();
-  };
-
-  const openDialog = (next: BillingDialogState) => {
-    setOperationError(undefined);
-    setOperationResult('');
-    setDialog(next);
-  };
-
-  const assignTenant = async (tenantId: string, accountId: string) => {
-    beginOperation();
-    try {
-      const outcome = await createAssignmentAfterRevalidation(
-        refetchAccounts,
-        refetchAssignments,
-        createAssignment.mutateAsync,
-        tenantId,
-        accountId,
-      );
-      if (!outcome.ok) {
-        setOperationError(outcome.error);
-        return;
-      }
-      setOperationResult(
-        t('Assignment saved: {{state}}', {
-          state: tenantBillingAssignmentStateLabel(
-            outcome.response.object?.status?.connectionState,
-            t,
-          ),
-        }),
-      );
-      setDialog(null);
-    } catch (error) {
-      await failOperation(error);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const reassignTenant = async (assignment: TenantBillingAssignment, accountId: string) => {
-    beginOperation();
-    try {
-      const fresh = await loadFreshBillingLists();
-      if (!fresh) {
-        return;
-      }
-      const current = fresh.assignments.find(
-        (candidate) => candidate.id === assignment.id && isCurrentAssignment(candidate),
-      );
-      const tenantId = current?.metadata?.tenant ?? assignment.metadata?.tenant ?? '';
-      const invalidSelection = assignmentSelectionError(
-        fresh.accounts,
-        fresh.assignments,
-        tenantId,
-        accountId,
-        assignment.id,
-      );
-      if (invalidSelection || !current) {
-        setOperationError(
-          invalidSelection ?? { kind: 'conflict', reasonCode: 'BILLING_OPERATION_RETRY' },
-        );
-        return;
-      }
-      const response = await updateAssignment.mutateAsync(
-        assignmentUpdateObject(current, accountId),
-      );
-      setOperationResult(
-        t('Assignment reassigned: {{state}}', {
-          state: tenantBillingAssignmentStateLabel(response.object?.status?.connectionState, t),
-        }),
-      );
-      setDialog(null);
-    } catch (error) {
-      await failOperation(error);
-    } finally {
-      setIsSubmitting(false);
-    }
   };
 
   const resubmitAssignment = async (assignment: TenantBillingAssignment) => {
@@ -165,17 +71,10 @@ export const useBillingAssignmentActions = ({
   };
 
   return {
-    dialog,
     operationError,
     operationResult,
     isSubmitting,
     resubmittingAssignmentId,
-    openAssignDialog: () => openDialog({ mode: 'assign' }),
-    openReassignDialog: (assignment: TenantBillingAssignment) =>
-      openDialog({ mode: 'reassign', assignment }),
-    closeDialog: () => setDialog(null),
-    assignTenant,
-    reassignTenant,
     resubmitAssignment,
   };
 };

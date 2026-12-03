@@ -11,6 +11,7 @@ import { assignmentErrorExplanation } from '../../Billing/billingAssignmentError
 export interface TenantBillingCreationWarningData {
   state: 'pending' | 'failed';
   error: SafeBillingError;
+  operation?: 'registered' | 'updated';
 }
 
 interface TenantBillingCreationWarningProps {
@@ -23,10 +24,23 @@ const TenantBillingCreationWarning = ({ warning }: TenantBillingCreationWarningP
     warning.state === 'pending'
       ? tenantBillingAssignmentStateLabel(TenantBillingAssignmentConnectionState.PENDING, t)
       : tenantBillingAssignmentStateLabel(TenantBillingAssignmentConnectionState.FAILED, t);
+  const wasUpdated = warning.operation === 'updated';
 
   return (
-    <Alert variant="warning" title={t('Tenant registered, but billing needs attention')} isInline>
-      <p>{t('The tenant was created successfully and was not removed.')}</p>
+    <Alert
+      variant="warning"
+      title={
+        wasUpdated
+          ? t('Tenant saved, but billing needs attention')
+          : t('Tenant registered, but billing needs attention')
+      }
+      isInline
+    >
+      <p>
+        {wasUpdated
+          ? t('The tenant was saved successfully.')
+          : t('The tenant was created successfully and was not removed.')}
+      </p>
       <p>
         <strong>{stateLabel}</strong>
       </p>

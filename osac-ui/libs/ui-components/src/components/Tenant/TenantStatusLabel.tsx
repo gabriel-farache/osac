@@ -15,7 +15,7 @@ interface TenantStatusLabelProps {
 const tenantStatusMap = (t: TFunction): Record<TenantState, StatusLabelProps> => ({
   [TenantState.SYNCED]: {
     status: 'ready',
-    text: t('Synced'),
+    text: t('Active'),
   },
   [TenantState.FAILED]: {
     status: 'failed',
@@ -23,7 +23,7 @@ const tenantStatusMap = (t: TFunction): Record<TenantState, StatusLabelProps> =>
   },
   [TenantState.PENDING]: {
     status: 'progressing',
-    text: t('Pending'),
+    text: t('Pending activation'),
   },
   [TenantState.UNSPECIFIED]: {
     status: 'unspecified',
@@ -31,12 +31,18 @@ const tenantStatusMap = (t: TFunction): Record<TenantState, StatusLabelProps> =>
   },
 });
 
+// TenantState is the IDP sync state; these labels are presentation mapping, not a separate lifecycle field.
+export const tenantStatusLabelText = (state: TenantState | undefined, t: TFunction): string => {
+  const statuses = tenantStatusMap(t);
+  return statuses[state ?? TenantState.UNSPECIFIED]?.text ?? statuses[TenantState.UNSPECIFIED].text;
+};
+
 const TenantStatusLabel = ({ state }: TenantStatusLabelProps) => {
   const { t } = useTranslation();
 
   const statusMap = tenantStatusMap(t);
 
-  const status = state ? statusMap[state] : statusMap[TenantState.UNSPECIFIED];
+  const status = (state && statusMap[state]) || statusMap[TenantState.UNSPECIFIED];
 
   return <ResourceStatusLabel {...status} />;
 };

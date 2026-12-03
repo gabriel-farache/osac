@@ -2,12 +2,7 @@ import { MessageInitShape } from '@bufbuild/protobuf';
 
 import { TenantSchema } from '@osac/types/private';
 
-import {
-  TenantValues,
-  areDomainsModified,
-  getTenantDomains,
-  isBillingStepModified,
-} from './values';
+import { TenantValues, areDomainsModified, getTenantDomains } from './values';
 
 /** A tenant that links an account gets its ID from the provider, so the free-text ID is not sent. */
 export const buildTenantCreatePayload = (
@@ -32,13 +27,14 @@ export const buildTenantCreatePayload = (
 export const buildTenantUpdatePayload = (
   values: TenantValues,
   initialValues: TenantValues,
+  includeExternalBillingId = true,
 ): MessageInitShape<typeof TenantSchema> => {
   const spec: MessageInitShape<typeof TenantSchema>['spec'] = {};
 
   if (areDomainsModified(values, initialValues)) {
     spec.domains = getTenantDomains(values);
   }
-  if (isBillingStepModified(values, initialValues)) {
+  if (includeExternalBillingId && values.externalBillingId !== initialValues.externalBillingId) {
     spec.externalBillingId = values.externalBillingId || undefined;
   }
 

@@ -6,28 +6,37 @@ export type BillingStepStatusMode = 'unavailable' | 'permission-denied' | 'statu
 
 interface BillingStepStatusAlertProps {
   mode: BillingStepStatusMode;
+  isEdit?: boolean;
 }
 
-const BillingStepStatusAlert = ({ mode }: BillingStepStatusAlertProps) => {
+const BillingStepStatusAlert = ({ mode, isEdit = false }: BillingStepStatusAlertProps) => {
   const { t } = useTranslation();
   const copy: Record<BillingStepStatusMode, { title: string; body: string }> = {
     unavailable: {
       title: t('Billing provider unavailable'),
-      body: t(
-        'The billing provider is unavailable. You can register without billing and set it up later.',
-      ),
+      body: isEdit
+        ? t(
+            'The billing provider is unavailable. You can save without billing and set it up later.',
+          )
+        : t(
+            'The billing provider is unavailable. You can register without billing and set it up later.',
+          ),
     },
     'permission-denied': {
       title: t('Permission denied'),
-      body: t(
-        'You do not have permission to check billing setup. You can register without billing and set it up later.',
-      ),
+      body: isEdit
+        ? t('You do not have permission to check billing setup. You can save without billing.')
+        : t(
+            'You do not have permission to check billing setup. You can register without billing and set it up later.',
+          ),
     },
     'status-error': {
       title: t('Billing setup could not be checked'),
-      body: t(
-        'Billing setup could not be checked. You can register without billing and set it up later.',
-      ),
+      body: isEdit
+        ? t('Billing setup could not be checked. You can save without billing.')
+        : t(
+            'Billing setup could not be checked. You can register without billing and set it up later.',
+          ),
     },
   };
 

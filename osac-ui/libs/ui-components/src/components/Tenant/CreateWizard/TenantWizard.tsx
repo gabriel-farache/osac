@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { WizardStep } from '@patternfly/react-core';
+import { Bullseye, PageSection, Spinner, WizardStep } from '@patternfly/react-core';
 
 import {
   BillingProviderState,
   type Tenant,
+  type TenantBillingAssignment,
   TenantBillingAssignmentConnectionState,
   Tenants,
 } from '@osac/types/private';
@@ -27,6 +28,7 @@ import {
   useBillingProviderStatus,
   useCreateTenantBillingAssignment,
   useTenantBillingAssignments,
+  useUpdateTenantBillingAssignment,
 } from '../../../api/v1/billing';
 import { type SafeBillingError, mapBillingConnectError } from '../../../api/v1/billing-errors';
 import {
@@ -36,13 +38,18 @@ import {
 import { useTranslation } from '../../../hooks/useTranslation';
 import {
   PENDING_REMEDIATION_REASON,
+  assignmentSelectionError,
+  assignmentUpdateObject,
   createAssignmentAfterRevalidation,
   hasPendingRemediation,
+  isCurrentAssignment,
+  refetchBillingLists,
 } from '../../Billing/billingAssignment';
 import { OSACWizardFooter } from '../../Wizard/OSACWizardFooter';
 import type { TenantBillingCreationWarningData } from '../DetailsPage/TenantBillingCreationWarning';
 import { TENANTS_LIST_PATH, tenantDetailsPath } from '../routes';
 import { currentTenantAssignment } from '../tenantBilling';
+import TenantBillingReassignmentConfirmation from './TenantBillingReassignmentConfirmation';
 
 export type TenantWizardStartStep = 'general' | 'billing';
 
@@ -63,25 +70,67 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
     startStep === 'billing' ? 'billing' : 'general',
   );
 
-  const [initialValues] = useState(() => getTenantValues(tenant));
+  const [reassignmentConfirmation, setReassignmentConfirmation] = useState<{
+    assignment: TenantBillingAssignment;
+    values: TenantValues;
+  }>();
+  const [isConfirmingReassignment, setIsConfirmingReassignment] = useState(false);
   const billingStatus = useBillingProviderStatus();
   const isBillingConfigured = isBillingProviderConfigured(billingStatus.data?.state);
-  const billingAccounts = useBillingAccounts({}, { enabled: false });
   const billingAssignments = useTenantBillingAssignments(
     {},
-    { enabled: Boolean(tenant) && isBillingConfigured },
+    {
+      enabled:
+        Boolean(tenant) &&
+        !billingStatus.isLoading &&
+        !billingStatus.isError &&
+        isBillingConfigured,
+    },
+  );
+  const currentAssignment = tenant
+    ? currentTenantAssignment(tenant.id, billingAssignments.data)
+    : undefined;
+  const billingAccounts = useBillingAccounts(
+    {},
+    {
+      enabled:
+        Boolean(tenant) &&
+        billingStatus.data?.state === BillingProviderState.AVAILABLE &&
+        Boolean(currentAssignment),
+    },
+  );
+  const currentAccount = currentAssignment
+    ? billingAccounts.data?.find(
+        (account) => account.id === currentAssignment.spec?.billingAccount?.id,
+      )
+    : undefined;
+  const initialValues = getTenantValues(
+    tenant,
+    currentAssignment,
+    billingStatus.data?.providerKey,
+    currentAccount,
   );
   const createBillingAssignment = useCreateTenantBillingAssignment();
+  const updateBillingAssignment = useUpdateTenantBillingAssignment();
 
   let billingStepMode: TenantBillingStepMode = 'legacy';
   if (tenant) {
-    if (isBillingConfigured && billingAssignments.isLoading) {
+    if (billingStatus.isLoading) {
       billingStepMode = 'loading';
-    } else if (
-      isBillingConfigured &&
-      (billingAssignments.isError || currentTenantAssignment(tenant.id, billingAssignments.data))
-    ) {
-      billingStepMode = 'provider-managed';
+    } else if (billingStatus.isError) {
+      billingStepMode = 'assignment-error';
+    } else if (billingStatus.data?.state === BillingProviderState.NOT_CONFIGURED) {
+      billingStepMode = 'legacy';
+    } else if (billingAssignments.isLoading) {
+      billingStepMode = 'loading';
+    } else if (billingAssignments.isError) {
+      billingStepMode = 'assignment-error';
+    } else if (billingStatus.data?.state === BillingProviderState.AVAILABLE) {
+      billingStepMode = currentAssignment && billingAccounts.isLoading ? 'loading' : 'available';
+    } else if (billingStatus.data?.state === BillingProviderState.UNAVAILABLE) {
+      billingStepMode = currentAssignment ? 'assignment-error' : 'unavailable';
+    } else {
+      billingStepMode = 'assignment-error';
     }
   } else if (billingStatus.isLoading) {
     billingStepMode = 'loading';
@@ -123,6 +172,21 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
     resetUpdateError();
   }, [resetCreateError, resetUpdateError]);
 
+  const assignmentWarning = (
+    assignment: TenantBillingAssignment | undefined,
+  ): TenantBillingCreationWarningData | undefined => {
+    if (assignment?.status?.connectionState === TenantBillingAssignmentConnectionState.CONNECTED) {
+      return undefined;
+    }
+    if (assignment?.status?.connectionState === TenantBillingAssignmentConnectionState.PENDING) {
+      const error: SafeBillingError = hasPendingRemediation(assignment)
+        ? { kind: 'unknown', reasonCode: PENDING_REMEDIATION_REASON }
+        : { kind: 'unknown' };
+      return { state: 'pending', error };
+    }
+    return { state: 'failed', error: { kind: 'unknown' } };
+  };
+
   const createAssignmentForTenant = async (
     tenantId: string,
     accountId: string,
@@ -138,34 +202,86 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
       if (!outcome.ok) {
         return { state: 'failed', error: outcome.error };
       }
-      const assignment = outcome.response.object;
-      if (
-        assignment?.status?.connectionState === TenantBillingAssignmentConnectionState.CONNECTED
-      ) {
-        return undefined;
-      }
-      if (assignment?.status?.connectionState === TenantBillingAssignmentConnectionState.PENDING) {
-        const error: SafeBillingError = hasPendingRemediation(assignment)
-          ? { kind: 'unknown', reasonCode: PENDING_REMEDIATION_REASON }
-          : { kind: 'unknown' };
-        return { state: 'pending', error };
-      }
-      return { state: 'failed', error: { kind: 'unknown' } };
+      return assignmentWarning(outcome.response.object);
     } catch (error) {
       return { state: 'failed', error: mapBillingConnectError(error) };
     }
   };
 
-  const onSubmit = async (values: TenantValues) => {
+  const updateAssignmentForTenant = async (
+    assignment: TenantBillingAssignment,
+    tenantId: string,
+    accountId: string,
+  ): Promise<TenantBillingCreationWarningData | undefined> => {
+    try {
+      const fresh = await refetchBillingLists(billingAccounts.refetch, billingAssignments.refetch);
+      if (!fresh.ok) {
+        return { state: 'failed', error: fresh.error };
+      }
+      const selectionError = assignmentSelectionError(
+        fresh.accounts,
+        fresh.assignments,
+        tenantId,
+        accountId,
+        assignment.id,
+      );
+      if (selectionError) {
+        return { state: 'failed', error: selectionError };
+      }
+      const current = fresh.assignments.find(
+        (candidate) => candidate.id === assignment.id && isCurrentAssignment(candidate),
+      );
+      if (!current) {
+        return {
+          state: 'failed',
+          error: { kind: 'conflict', reasonCode: 'BILLING_OPERATION_RETRY' },
+        };
+      }
+      const response = await updateBillingAssignment.mutateAsync(
+        assignmentUpdateObject(current, accountId),
+      );
+      return assignmentWarning(response.object);
+    } catch (error) {
+      return { state: 'failed', error: mapBillingConnectError(error) };
+    }
+  };
+
+  const performSubmit = async (
+    values: TenantValues,
+    confirmedAssignment?: TenantBillingAssignment,
+  ) => {
     try {
       if (tenant) {
-        const payload = buildTenantUpdatePayload(values, initialValues);
-        if (Object.keys(payload.spec ?? {}).length === 0) {
-          navigate(TENANTS_LIST_PATH);
-          return;
+        const linksBilling = billingStepMode === 'available' && values.billingChoice === 'link';
+        const includeExternalBillingId =
+          billingStepMode === 'legacy' ||
+          (!currentAssignment &&
+            (billingStepMode !== 'available' || values.billingChoice === 'later'));
+        const payload = buildTenantUpdatePayload(values, initialValues, includeExternalBillingId);
+        if (Object.keys(payload.spec ?? {}).length > 0) {
+          await updateTenant({ object: { id: tenant.id, ...payload } });
         }
 
-        await updateTenant({ object: { id: tenant.id, ...payload } });
+        let warning: TenantBillingCreationWarningData | undefined;
+        if (linksBilling && !currentAssignment) {
+          warning = await createAssignmentForTenant(tenant.id, values.billingAccountId);
+        } else if (
+          linksBilling &&
+          currentAssignment &&
+          values.billingAccountId !== currentAssignment.spec?.billingAccount?.id
+        ) {
+          warning = await updateAssignmentForTenant(
+            confirmedAssignment ?? currentAssignment,
+            tenant.id,
+            values.billingAccountId,
+          );
+        }
+        if (warning) {
+          navigate(tenantDetailsPath(tenant.id), {
+            state: { billingCreationWarning: { ...warning, operation: 'updated' } },
+          });
+          return;
+        }
         navigate(TENANTS_LIST_PATH);
         return;
       }
@@ -179,7 +295,9 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
         if (linksBilling) {
           const warning = await createAssignmentForTenant(tenantId, values.billingAccountId);
           if (warning) {
-            navigate(tenantDetailsPath(tenantId), { state: { billingCreationWarning: warning } });
+            navigate(tenantDetailsPath(tenantId), {
+              state: { billingCreationWarning: { ...warning, operation: 'registered' } },
+            });
             return;
           }
         }
@@ -192,53 +310,109 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
     }
   };
 
+  const onSubmit = async (values: TenantValues) => {
+    if (
+      tenant &&
+      currentAssignment &&
+      billingStepMode === 'available' &&
+      values.billingChoice === 'link' &&
+      values.billingAccountId !== currentAssignment.spec?.billingAccount?.id
+    ) {
+      setReassignmentConfirmation({ assignment: currentAssignment, values });
+      return;
+    }
+    await performSubmit(values);
+  };
+
+  const editBillingDataLoading =
+    Boolean(tenant) &&
+    (billingStatus.isLoading ||
+      (!billingStatus.isError &&
+        isBillingConfigured &&
+        (billingAssignments.isLoading ||
+          (billingStatus.data?.state === BillingProviderState.AVAILABLE &&
+            Boolean(currentAssignment) &&
+            billingAccounts.isLoading))));
+
+  if (editBillingDataLoading) {
+    return (
+      <PageSection hasBodyWrapper={false}>
+        <Bullseye>
+          <Spinner aria-label={t('Checking billing setup')} />
+        </Bullseye>
+      </PageSection>
+    );
+  }
+
   return (
-    <ResourceWizardShell<TenantValues, string>
-      initialValues={initialValues}
-      validationSchema={getTenantSchema(t, billingMode)}
-      onSubmit={onSubmit}
-      parentTo={TENANTS_LIST_PATH}
-      parentLabel={t('Tenants')}
-      title={tenant ? t('Edit tenant') : t('Register tenant')}
-      navAriaLabel={t('Tenant steps')}
-      startIndex={START_INDEX[startStep]}
-      onStepChange={setCurrentStep}
-      footer={
-        <OSACWizardFooter
-          onCancel={() => navigate(TENANTS_LIST_PATH)}
-          stepHasErrors={tenantStepHasErrors}
-          isEdit={Boolean(tenant)}
-          submitLabel={tenant ? t('Save') : t('Register tenant')}
-          disableSubmitWhenPristine={Boolean(tenant)}
-          errorTitle={tenant ? t('Unable to save tenant') : t('Unable to register tenant')}
-          error={createError || updateError}
-          onErrorReset={handleErrorReset}
+    <>
+      <ResourceWizardShell<TenantValues, string>
+        initialValues={initialValues}
+        validationSchema={getTenantSchema(t, billingMode)}
+        onSubmit={onSubmit}
+        parentTo={TENANTS_LIST_PATH}
+        parentLabel={t('Tenants')}
+        title={tenant ? t('Edit tenant') : t('Register tenant')}
+        navAriaLabel={t('Tenant steps')}
+        startIndex={START_INDEX[startStep]}
+        onStepChange={setCurrentStep}
+        footer={
+          <OSACWizardFooter
+            onCancel={() => navigate(TENANTS_LIST_PATH)}
+            stepHasErrors={tenantStepHasErrors}
+            isEdit={Boolean(tenant)}
+            submitLabel={tenant ? t('Save') : t('Register tenant')}
+            disableSubmitWhenPristine={Boolean(tenant)}
+            errorTitle={tenant ? t('Unable to save tenant') : t('Unable to register tenant')}
+            error={createError || updateError}
+            onErrorReset={handleErrorReset}
+          />
+        }
+      >
+        <WizardStep id="general" name={t('General')}>
+          {currentStep === 'general' && <TenantGeneralStep isEdit={Boolean(tenant)} />}
+        </WizardStep>
+        <WizardStep id="billing" name={t('Billing')}>
+          {currentStep === 'billing' && (
+            <TenantBillingStep
+              mode={billingStepMode}
+              providerKey={billingStatus.data?.providerKey}
+              providerName={providerName}
+              isEdit={Boolean(tenant)}
+              currentAssignment={currentAssignment}
+            />
+          )}
+        </WizardStep>
+        <WizardStep id="review" name={t('Review')}>
+          {currentStep === 'review' && (
+            <TenantReviewStep
+              tenant={tenant}
+              initialValues={initialValues}
+              billingMode={billingMode}
+              providerName={providerName}
+              currentAssignment={currentAssignment}
+              billingChoiceUnavailable={billingStepMode === 'assignment-error'}
+            />
+          )}
+        </WizardStep>
+      </ResourceWizardShell>
+      {reassignmentConfirmation && (
+        <TenantBillingReassignmentConfirmation
+          assignment={reassignmentConfirmation.assignment}
+          isSubmitting={isConfirmingReassignment}
+          onCancel={() => setReassignmentConfirmation(undefined)}
+          onConfirm={async () => {
+            setIsConfirmingReassignment(true);
+            await performSubmit(
+              reassignmentConfirmation.values,
+              reassignmentConfirmation.assignment,
+            );
+            setIsConfirmingReassignment(false);
+            setReassignmentConfirmation(undefined);
+          }}
         />
-      }
-    >
-      <WizardStep id="general" name={t('General')}>
-        {currentStep === 'general' && <TenantGeneralStep isEdit={Boolean(tenant)} />}
-      </WizardStep>
-      <WizardStep id="billing" name={t('Billing')}>
-        {currentStep === 'billing' && (
-          <TenantBillingStep
-            mode={billingStepMode}
-            providerKey={billingStatus.data?.providerKey}
-            providerName={providerName}
-          />
-        )}
-      </WizardStep>
-      <WizardStep id="review" name={t('Review')}>
-        {currentStep === 'review' && (
-          <TenantReviewStep
-            tenant={tenant}
-            initialValues={initialValues}
-            billingMode={billingMode}
-            providerName={providerName}
-          />
-        )}
-      </WizardStep>
-    </ResourceWizardShell>
+      )}
+    </>
   );
 };
 

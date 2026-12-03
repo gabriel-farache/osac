@@ -23,8 +23,8 @@ import TenantBillingCard from './TenantBillingCard';
 import TenantBillingCreationWarning, {
   type TenantBillingCreationWarningData,
 } from './TenantBillingCreationWarning';
-import TenantCredentialsCard from './TenantCredentialsCard';
 import TenantDetailsActionButtons from './TenantDetailsActionButtons';
+import TenantSetup from './TenantSetup';
 import { useTranslation } from '../../../hooks/useTranslation';
 import { displayValue } from '../../../utils/detailFormatters';
 import { Timestamp } from '../../Primitives/Timestamp';
@@ -75,21 +75,21 @@ const TenantDetailsPageContent = ({
       </PageSection>
 
       <PageSection hasBodyWrapper={false}>
-        <section aria-labelledby="tenant-overview-title">
-          <Stack hasGutter>
-            <StackItem>
-              <Title headingLevel="h2" id="tenant-overview-title">
-                {t('Overview')}
-              </Title>
-            </StackItem>
-            {billingCreationWarning && (
-              <StackItem>
-                <TenantBillingCreationWarning warning={billingCreationWarning} />
-              </StackItem>
-            )}
-            <StackItem>
-              <Grid hasGutter>
-                <GridItem md={6}>
+        <Grid hasGutter>
+          <GridItem md={6}>
+            <section aria-labelledby="tenant-overview-title">
+              <Stack hasGutter>
+                <StackItem>
+                  <Title headingLevel="h2" id="tenant-overview-title">
+                    {t('Overview')}
+                  </Title>
+                </StackItem>
+                {billingCreationWarning && (
+                  <StackItem>
+                    <TenantBillingCreationWarning warning={billingCreationWarning} />
+                  </StackItem>
+                )}
+                <StackItem>
                   <DescriptionList isCompact aria-label={t('Tenant details')}>
                     <DescriptionListGroup>
                       <DescriptionListTerm>{t('Status')}</DescriptionListTerm>
@@ -126,22 +126,17 @@ const TenantDetailsPageContent = ({
                       </DescriptionListDescription>
                     </DescriptionListGroup>
                   </DescriptionList>
-                </GridItem>
+                </StackItem>
                 {billing.configured && (
-                  <GridItem md={6}>
+                  <StackItem>
                     <TenantBillingCard tenant={tenant} billing={billing} />
-                  </GridItem>
+                  </StackItem>
                 )}
-              </Grid>
-            </StackItem>
-          </Stack>
-        </section>
-      </PageSection>
-
-      <PageSection hasBodyWrapper={false}>
-        <Grid hasGutter>
+              </Stack>
+            </section>
+          </GridItem>
           <GridItem md={6}>
-            <TenantCredentialsCard secretId={tenant.spec?.breakGlassCredentialsSecret?.id} />
+            <TenantSetup tenant={tenant} billing={billing} />
           </GridItem>
         </Grid>
       </PageSection>

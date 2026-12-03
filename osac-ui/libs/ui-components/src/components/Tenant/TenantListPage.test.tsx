@@ -81,6 +81,8 @@ describe('TenantListPage', () => {
     mockListResource([
       makeTenant('t-1', 'acme', TenantState.SYNCED),
       makeTenant('t-2', 'globex', TenantState.PENDING),
+      makeTenant('t-3', 'initech', TenantState.FAILED),
+      makeTenant('t-4', 'umbrella'),
     ]);
   });
 
@@ -111,9 +113,22 @@ describe('TenantListPage', () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Synced')).toBeInTheDocument();
+      expect(screen.getByText('Active')).toBeInTheDocument();
     });
-    expect(screen.getByText('Pending')).toBeInTheDocument();
+    expect(screen.getByText('Pending activation')).toBeInTheDocument();
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+    expect(screen.getByText('Unspecified')).toBeInTheDocument();
+  });
+
+  it('uses the presentation status labels in tenant cards', async () => {
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Active')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Pending activation')).toBeInTheDocument();
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+    expect(screen.getByText('Unspecified')).toBeInTheDocument();
   });
 
   it('renders primary domain for each tenant', async () => {
