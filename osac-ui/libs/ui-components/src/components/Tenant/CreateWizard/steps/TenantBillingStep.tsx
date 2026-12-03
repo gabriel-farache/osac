@@ -1,29 +1,15 @@
-import {
-  Card,
-  CardBody,
-  CardHeader,
-  Content,
-  FormGroup,
-  Grid,
-  GridItem,
-  Label,
-  Spinner,
-  Split,
-  SplitItem,
-  Stack,
-  StackItem,
-  TextInput,
-} from '@patternfly/react-core';
+import { Content, FormGroup, Spinner, Stack, StackItem, TextInput } from '@patternfly/react-core';
 import { useFormikContext } from 'formik';
 
+import BillingStepStatusAlert from './BillingStepStatusAlert';
+import LinkBillingAccountFields from './LinkBillingAccountFields';
 import { useBillingAccounts, useTenantBillingAssignments } from '../../../../api/v1/billing';
 import { useTranslation } from '../../../../hooks/useTranslation';
 import { billingAccountSelectOptions } from '../../../Billing/billingAssignment';
 import TextField from '../../../Form/base/TextField';
+import CardRadioField from '../../../Form/CardRadioField';
 import OsacForm from '../../../Form/OsacForm';
 import { TenantValues } from '../values';
-import BillingStepStatusAlert from './BillingStepStatusAlert';
-import LinkBillingAccountFields from './LinkBillingAccountFields';
 
 export type TenantBillingStepMode =
   | 'legacy'
@@ -95,16 +81,22 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
 
   const selectedChoice = mode === 'available' ? values.billingChoice : 'later';
   const choices = mode === 'available' ? (['link', 'later'] as const) : (['later'] as const);
+  const choiceOptions = choices.map((choice) => {
+    const isLink = choice === 'link';
+    return {
+      value: choice,
+      title: isLink ? t('Link a billing account now') : t('Set up billing later'),
+      description: isLink
+        ? t('Recommended when the account is already available on a billing platform.')
+        : t('Register without billing now and link an account from tenant details later.'),
+    };
+  });
   const accounts = accountsQuery.data ?? [];
   const assignments = assignmentsQuery.data ?? [];
   const accountOptions = billingAccountSelectOptions(accounts, assignments, t);
   const isLoading = shouldLoadAccounts && (accountsQuery.isLoading || assignmentsQuery.isLoading);
   const hasLoadError = shouldLoadAccounts && (accountsQuery.isError || assignmentsQuery.isError);
   const isEmpty = shouldLoadAccounts && !isLoading && !hasLoadError && accounts.length === 0;
-
-  const updateChoice = (choice: 'link' | 'later') => {
-    void setFieldValue('billingChoice', choice, true);
-  };
 
   const handleAccountSelect = (accountId: string | number) => {
     const selected = accounts.find((account) => account.id === accountId);
@@ -146,52 +138,14 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
         )}
 
         <StackItem>
-          <FormGroup label={t('Billing choice')} fieldId="tenant-billing-choice" role="radiogroup">
-            <Grid hasGutter>
-              {choices.map((choice) => {
-                const isLink = choice === 'link';
-                const title = isLink ? t('Link a billing account now') : t('Set up billing later');
-                const description = isLink
-                  ? t('Recommended when the account is already available on a billing platform.')
-                  : t(
-                      'Register without billing now and link an account from tenant details later.',
-                    );
-                const choiceId = `tenant-billing-choice-${choice}`;
-                const isSelected = selectedChoice === choice;
-
-                return (
-                  <GridItem key={choice} md={6}>
-                    <Card isSelectable isSelected={isSelected} isFullHeight>
-                      <CardHeader
-                        selectableActions={{
-                          variant: 'single',
-                          isHidden: true,
-                          name: 'tenant-billing-choice',
-                          selectableActionId: choiceId,
-                          selectableActionAriaLabelledby: `${choiceId}-title`,
-                          onChange: (_event, checked) => checked && updateChoice(choice),
-                        }}
-                      >
-                        <Split hasGutter>
-                          <SplitItem isFilled>
-                            <strong id={`${choiceId}-title`}>{title}</strong>
-                          </SplitItem>
-                          {isSelected && (
-                            <SplitItem>
-                              <Label color="grey" isCompact>
-                                {t('Selected')}
-                              </Label>
-                            </SplitItem>
-                          )}
-                        </Split>
-                      </CardHeader>
-                      <CardBody>{description}</CardBody>
-                    </Card>
-                  </GridItem>
-                );
-              })}
-            </Grid>
-          </FormGroup>
+          <CardRadioField
+            name="billingChoice"
+            label={t('Billing choice')}
+            selectedLabel={t('Selected')}
+            fieldId="tenant-billing-choice"
+            options={choiceOptions}
+            selectedValue={selectedChoice}
+          />
         </StackItem>
 
         {mode === 'available' && selectedChoice === 'link' && (
