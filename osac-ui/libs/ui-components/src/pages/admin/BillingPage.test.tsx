@@ -14,7 +14,6 @@ import {
   TenantBillingAssignmentConnectionState,
   TenantBillingAssignmentSchema,
   TenantBillingAssignments,
-  TenantSchema,
 } from '@osac/types/private';
 import {
   type MockTransportOverrides,
@@ -29,9 +28,6 @@ const RAW_PROVIDER_TEXT = 'raw provider body token-9d2e';
 const PENDING_REASON = 'BILLING_PROVIDER_CORRELATION_WRITE_UNSUPPORTED';
 const CONFLICT_COPY =
   'The External ID set in the billing provider differs from the one OSAC stored; neither side was changed. The value in the provider must equal the one shown for this account; OSAC offers no way to clear it.';
-const AMBIGUOUS_COPY =
-  'More than one billing account in the billing provider carries this External ID, or the number found was unexpected, so OSAC could not verify the link. Make sure the External ID is unique in the provider, then re-submit.';
-
 const observed = timestampFromDate(new Date('2026-11-01T10:00:00Z'));
 const assignedFrom = timestampFromDate(new Date('2026-10-01T00:00:00Z'));
 const assignedTo = timestampFromDate(new Date('2026-10-15T00:00:00Z'));
@@ -124,9 +120,8 @@ const assignments = [
 ];
 
 const tenants = [
-  create(TenantSchema, { id: 'tenant-a', metadata: { name: 'Alpha tenant' } }),
-  create(TenantSchema, { id: 'tenant-b', metadata: { name: 'Beta tenant' } }),
-  create(TenantSchema, { id: 'tenant-new', metadata: { name: 'New tenant' } }),
+  { id: 'tenant-a', metadata: { name: 'Alpha tenant' } },
+  { id: 'tenant-b', metadata: { name: 'Beta tenant' } },
 ];
 
 const pendingAssignment = () =>
@@ -207,8 +202,6 @@ const renderBillingPage = (
         calls.assignments += 1;
         return overrides.onTenantBillingAssignmentsList?.(req) ?? { items: assignments };
       },
-      onTenantBillingAssignmentCreate: (req) =>
-        overrides.onTenantBillingAssignmentCreate?.(req) ?? { object: req.object },
       onTenantBillingAssignmentUpdate: (req) =>
         overrides.onTenantBillingAssignmentUpdate?.(req) ?? { object: req.object },
     },
@@ -219,22 +212,6 @@ const renderBillingPage = (
     session,
   });
   return Object.assign(calls, { rpcSpy });
-};
-
-const openAssignDialog = async (user: UserEvent) => {
-  await user.click(await screen.findByRole('button', { name: 'Assign tenant' }));
-  return screen.findByRole('dialog', { name: 'Assign tenant' });
-};
-
-const chooseOption = async (user: UserEvent, fieldName: string, optionName: string) => {
-  await user.click(screen.getByRole('button', { name: fieldName }));
-  await user.click(await screen.findByRole('option', { name: optionName }));
-};
-
-const chooseNewAssignment = async (user: UserEvent) => {
-  await chooseOption(user, 'Billing account', 'Development account');
-  await user.type(screen.getByRole('textbox', { name: 'Search tenants' }), 'New');
-  await chooseOption(user, 'Tenant', 'New tenant');
 };
 
 const expectNoBillingData = () => {
@@ -253,6 +230,7 @@ const expectExternalIdOnlyIn = (...scopes: HTMLElement[]) => {
 };
 
 const accountsTable = () => screen.getByRole('grid', { name: 'Billing accounts', hidden: true });
+const linkedTenantsTable = () => screen.getByRole('grid', { name: 'Linked OSAC tenants' });
 
 const expandAccountsSection = async (user: UserEvent) => {
   await user.click(await screen.findByRole('button', { name: /^Billing accounts/ }));
@@ -420,7 +398,7 @@ describe('BillingPage', () => {
     expect(within(linkedRows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');
   });
 
-  it('leaves accounts without a display name out of the table, counts and account options', async () => {
+  it('leaves accounts without a display name out of the table and counts', async () => {
     const user = userEvent.setup();
     renderBillingPage({
       onBillingAccountsList: () => ({
@@ -443,11 +421,6 @@ describe('BillingPage', () => {
     expect(screen.getByRole('button', { name: 'Billing accounts (5)' })).toBeInTheDocument();
     const activeCard = screen.getByRole('article', { name: 'Active M360 accounts' });
     expect(within(activeCard).getByText('3')).toBeInTheDocument();
-
-    await openAssignDialog(user);
-    await user.click(screen.getByRole('button', { name: 'Billing account' }));
-    expect(await screen.findAllByRole('option')).toHaveLength(5);
-    expect(document.body.textContent).not.toContain('Name not provided');
     expectExternalIdOnlyIn(accountsTable());
   });
 
@@ -462,25 +435,31 @@ describe('BillingPage', () => {
     const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
     expect(cells[1]).toHaveTextContent('—');
     expect(cells[2]).toHaveTextContent('—');
-    expect(within(table).getByRole('cell', { name: 'Billing connected' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: 'Unknown' })).toBeInTheDocument();
   });
 
-  it('lists linked tenants with assignment state text and effective intervals', async () => {
+  it('shows only current linked assignments with account state words', async () => {
     renderBillingPage();
 
     const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
     const rows = within(table).getAllByRole('row');
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(3);
     expect(within(rows[1]).getByRole('cell', { name: 'Alpha tenant' })).toBeInTheDocument();
     expect(within(rows[1]).getByRole('cell', { name: 'Production account' })).toBeInTheDocument();
-    expect(within(rows[1]).getByRole('cell', { name: 'Billing connected' })).toBeInTheDocument();
-    expect(within(rows[1]).getByRole('cell', { name: 'Current' })).toBeInTheDocument();
-    expect(within(rows[2]).getByRole('cell', { name: 'Billing pending' })).toBeInTheDocument();
+    expect(within(rows[1]).getByRole('cell', { name: 'Active' })).toBeInTheDocument();
+    expect(within(rows[2]).getByRole('cell', { name: 'Active' })).toBeInTheDocument();
+    expect(within(table).queryByRole('cell', { name: 'tenant-c' })).not.toBeInTheDocument();
     expect(
-      within(rows[3]).getByRole('cell', { name: 'Billing account not linked' }),
-    ).toBeInTheDocument();
-    expect(within(rows[3]).queryByRole('cell', { name: 'Current' })).not.toBeInTheDocument();
-    expect(within(rows[3]).getByRole('cell', { name: 'tenant-c' })).toBeInTheDocument();
+      within(table).queryByRole('columnheader', { name: 'Assignment state' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(table).queryByRole('columnheader', { name: 'Effective from' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(table).queryByRole('columnheader', { name: 'Effective to' }),
+    ).not.toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: 'Approval' })).not.toBeInTheDocument();
   });
 
   it('refreshes accounts and linked tenants when Refresh is pressed', async () => {
@@ -498,15 +477,13 @@ describe('BillingPage', () => {
     });
   });
 
-  it('places Refresh below the Linked OSAC tenants heading and keeps Assign tenant on the heading row', async () => {
+  it('places Refresh below the Linked OSAC tenants heading with no page-level assignment action', async () => {
     renderBillingPage();
 
     const heading = await screen.findByRole('heading', { name: 'Linked OSAC tenants', level: 2 });
-    const headingRow = heading.closest('.pf-v6-l-flex');
     const refresh = screen.getByRole('button', { name: 'Refresh' });
-    expect(headingRow).toContainElement(screen.getByRole('button', { name: 'Assign tenant' }));
-    expect(headingRow).not.toContainElement(refresh);
     expect(heading.compareDocumentPosition(refresh)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByRole('button', { name: 'Assign tenant' })).not.toBeInTheDocument();
     const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
     expect(refresh.compareDocumentPosition(table)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -645,14 +622,12 @@ describe('BillingPage', () => {
     expectNoBillingData();
   });
 
-  it('shows assignment tenant names with an ID fallback and only current rows can be reassigned', async () => {
+  it('links current tenant names to details and omits historical assignments and actions', async () => {
     renderBillingPage();
 
     const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
     const rows = within(table).getAllByRole('row');
-    expect(within(rows[1]).getByRole('cell', { name: 'Alpha tenant' })).toBeInTheDocument();
-    expect(within(rows[2]).getByRole('cell', { name: 'Beta tenant' })).toBeInTheDocument();
-    expect(within(rows[3]).getByRole('cell', { name: 'tenant-c' })).toBeInTheDocument();
+    expect(rows).toHaveLength(3);
     expect(within(rows[1]).getByRole('link', { name: 'Alpha tenant' })).toHaveAttribute(
       'href',
       '/admin/tenants/tenant-a',
@@ -661,183 +636,8 @@ describe('BillingPage', () => {
       'href',
       '/admin/tenants/tenant-b',
     );
-    expect(within(rows[3]).getByRole('link', { name: 'tenant-c' })).toHaveAttribute(
-      'href',
-      '/admin/tenants/tenant-c',
-    );
-    expect(within(rows[1]).getByRole('button', { name: 'Reassign' })).toBeInTheDocument();
-    expect(within(rows[3]).queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
-  });
-
-  it('creates a CONNECTED assignment with deterministic metadata and the tenant ID', async () => {
-    const user = userEvent.setup();
-    let createdRequest:
-      | Parameters<NonNullable<MockTransportOverrides['onTenantBillingAssignmentCreate']>>[0]
-      | undefined;
-    let currentAssignments = [...assignments];
-    renderBillingPage({
-      onTenantBillingAssignmentsList: () => ({ items: currentAssignments }),
-      onTenantBillingAssignmentCreate: (request) => {
-        createdRequest = request;
-        const object = create(TenantBillingAssignmentSchema, {
-          id: 'assignment-new',
-          metadata: request.object?.metadata,
-          spec: request.object?.spec,
-          status: {
-            connectionState: TenantBillingAssignmentConnectionState.CONNECTED,
-            effectiveFromTimestamp: assignedFrom,
-          },
-        });
-        currentAssignments = [object, ...currentAssignments];
-        return { object };
-      },
-    });
-
-    await openAssignDialog(user);
-    await chooseNewAssignment(user);
-    await user.click(screen.getByRole('button', { name: 'Assign' }));
-
-    expect(await screen.findByText('Assignment saved: Billing connected')).toBeInTheDocument();
-    expect(createdRequest?.object?.metadata?.tenant).toBe('tenant-new');
-    expect(createdRequest?.object?.metadata?.name).toBe('billing-tenant-new');
-    expect(createdRequest?.object?.spec?.billingAccount?.id).toBe('acct-active');
-    expect(await screen.findByRole('cell', { name: 'New tenant' })).toBeInTheDocument();
-  });
-
-  it('creates a PENDING assignment and shows its remediation in the page body', async () => {
-    const user = userEvent.setup();
-    const pendingAccount = accountWithExternalBillingAccountId(accounts[0]);
-    let currentAssignments = [...assignments];
-    renderBillingPage({
-      onBillingAccountsList: () => ({ items: [pendingAccount, ...accounts.slice(1)] }),
-      onTenantBillingAssignmentsList: () => ({ items: currentAssignments }),
-      onTenantBillingAssignmentCreate: (request) => {
-        const object = create(TenantBillingAssignmentSchema, {
-          id: 'assignment-created-pending',
-          metadata: request.object?.metadata,
-          spec: request.object?.spec,
-          status: {
-            connectionState: TenantBillingAssignmentConnectionState.PENDING,
-            effectiveFromTimestamp: assignedFrom,
-            message: `${PENDING_REASON}: ${RAW_PROVIDER_TEXT} ${EXTERNAL_ID}`,
-          },
-        });
-        currentAssignments = [object, ...currentAssignments];
-        return { object };
-      },
-    });
-
-    await openAssignDialog(user);
-    await chooseNewAssignment(user);
-    await user.click(screen.getByRole('button', { name: 'Assign' }));
-
-    expect(await screen.findByText('Assignment saved: Billing pending')).toBeInTheDocument();
-    expect(await screen.findByText(`Reason code: ${PENDING_REASON}`)).toBeInTheDocument();
-    expectExternalIdOnlyIn(accountsTable(), remediationPanel());
-    expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-    expect(document.body.textContent).not.toMatch(/provider was updated|provider updated/i);
-  });
-
-  it('disables accounts and tenants that are inactive, unknown, or already linked', async () => {
-    const user = userEvent.setup();
-    renderBillingPage();
-
-    await openAssignDialog(user);
-    await user.click(screen.getByRole('button', { name: 'Billing account' }));
-    expect(await screen.findByRole('option', { name: 'Development account' })).not.toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(
-      await screen.findByRole('option', { name: /Production account.*Already linked/ }),
-    ).toBeDisabled();
-    expect(
-      await screen.findByRole('option', { name: /Legacy account.*Billing account inactive/ }),
-    ).toBeDisabled();
-    expect(
-      await screen.findByRole('option', { name: /Unclassified account.*state unknown/ }),
-    ).toBeDisabled();
-
-    await user.type(screen.getByRole('textbox', { name: 'Search tenants' }), 'Alpha');
-    await user.click(screen.getByRole('button', { name: 'Tenant' }));
-    expect(
-      await screen.findByRole('option', { name: /Alpha tenant.*Already linked/ }),
-    ).toBeDisabled();
-  });
-
-  it('explains an empty tenant search result', async () => {
-    const user = userEvent.setup();
-    renderBillingPage();
-
-    await openAssignDialog(user);
-    await user.type(screen.getByRole('textbox', { name: 'Search tenants' }), 'no-such-tenant');
-
-    expect(await screen.findByText('No tenants match your search')).toBeInTheDocument();
-    expect(screen.getByText('Try another tenant name or ID.')).toBeInTheDocument();
-  });
-
-  it('matches tenants with a search that has surrounding whitespace', async () => {
-    const user = userEvent.setup();
-    renderBillingPage();
-
-    await openAssignDialog(user);
-    await user.type(screen.getByRole('textbox', { name: 'Search tenants' }), '  New  ');
-    await user.click(screen.getByRole('button', { name: 'Tenant' }));
-
-    expect(await screen.findByRole('option', { name: 'New tenant' })).toBeInTheDocument();
-    expect(screen.queryByText('No tenants match your search')).not.toBeInTheDocument();
-  });
-
-  it('revalidates account state immediately before creating an assignment', async () => {
-    const user = userEvent.setup();
-    let accountLists = 0;
-    let createCalls = 0;
-    renderBillingPage({
-      onBillingAccountsList: () => {
-        accountLists += 1;
-        return {
-          items:
-            accountLists === 1
-              ? accounts
-              : accounts.map((account) =>
-                  account.id === 'acct-active'
-                    ? create(BillingAccountSchema, {
-                        id: account.id,
-                        metadata: {
-                          name: account.metadata?.name,
-                          tenant: account.metadata?.tenant,
-                          version: account.metadata?.version,
-                        },
-                        status: {
-                          displayName: account.status?.displayName,
-                          baseCurrency: account.status?.baseCurrency,
-                          state: BillingAccountState.INACTIVE,
-                          stateObservationTimestamp: account.status?.stateObservationTimestamp,
-                          externalBillingAccountId: account.status?.externalBillingAccountId,
-                        },
-                      })
-                    : account,
-                ),
-        };
-      },
-      onTenantBillingAssignmentCreate: () => {
-        createCalls += 1;
-        return { object: assignments[0] };
-      },
-    });
-
-    await openAssignDialog(user);
-    await chooseNewAssignment(user);
-    await user.click(screen.getByRole('button', { name: 'Assign' }));
-
-    expect(
-      await screen.findByText(
-        'This billing account is no longer active. The lists have been refreshed. Choose an active account.',
-      ),
-    ).toBeInTheDocument();
-    expect(accountLists).toBeGreaterThan(1);
-    expect(createCalls).toBe(0);
-    expectExternalIdOnlyIn(accountsTable());
+    expect(within(table).queryByRole('link', { name: 'tenant-c' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
   });
 
   it('shows only the PENDING reason prefix and its remediation ID, then re-submits the same assignment', async () => {
@@ -877,7 +677,10 @@ describe('BillingPage', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('External billing account ID')).toBeInTheDocument();
-    expectExternalIdOnlyIn(accountsTable(), remediationPanel());
+    expectExternalIdOnlyIn(accountsTable(), linkedTenantsTable(), remediationPanel());
+    expect(
+      within(linkedTenantsTable()).getByRole('cell', { name: EXTERNAL_ID }),
+    ).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
     expect(document.body.textContent).not.toMatch(/provider was updated|provider updated/i);
 
@@ -892,7 +695,7 @@ describe('BillingPage', () => {
     expect(updateRequest?.object?.metadata?.tenant).toBe('tenant-b');
     expect(updateRequest?.object?.spec?.billingAccount?.id).toBe('acct-pending');
     expect(updateRequest?.updateMask?.paths).toEqual(['spec.billing_account']);
-    await waitFor(() => expectExternalIdOnlyIn(accountsTable()));
+    await waitFor(() => expectExternalIdOnlyIn(accountsTable(), linkedTenantsTable()));
   });
 
   it('shows a safe conflict when re-submission detects a provider value mismatch', async () => {
@@ -920,211 +723,44 @@ describe('BillingPage', () => {
     expect(errorText.closest('[data-ouia-component-type="PF6/Alert"]')?.textContent).not.toContain(
       EXTERNAL_ID,
     );
-    expectExternalIdOnlyIn(accountsTable(), remediationPanel());
+    expectExternalIdOnlyIn(accountsTable(), linkedTenantsTable(), remediationPanel());
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
   });
 
-  it('shows External ID conflicts with fixed copy only and refreshes lists', async () => {
+  it('shows only safe copy for a failed re-submit and refreshes the billing lists', async () => {
     const user = userEvent.setup();
-    let assignmentLists = 0;
+    const pending = pendingAssignment();
+    const pendingAccount = accountWithExternalBillingAccountId(accounts[2]);
     let accountLists = 0;
+    let assignmentLists = 0;
     renderBillingPage({
       onBillingAccountsList: () => {
         accountLists += 1;
-        return { items: accounts };
+        return { items: [accounts[0], accounts[1], pendingAccount, ...accounts.slice(3)] };
       },
       onTenantBillingAssignmentsList: () => {
         assignmentLists += 1;
-        return { items: assignments };
+        return { items: [assignments[0], pending] };
       },
-      onTenantBillingAssignmentCreate: () => {
-        throw billingError(Code.FailedPrecondition, 'BILLING_CORRELATION_ID_CONFLICT');
+      onTenantBillingAssignmentUpdate: () => {
+        throw new ConnectError(RAW_PROVIDER_TEXT, Code.Unavailable);
       },
     });
 
-    await openAssignDialog(user);
-    await chooseNewAssignment(user);
-    await user.click(screen.getByRole('button', { name: 'Assign' }));
+    await screen.findByRole('region', { name: 'Billing assignment remediation' });
+    await user.click(screen.getByRole('button', { name: 'Re-submit assignment' }));
 
-    expect(
-      await screen.findByText('Reason code: BILLING_CORRELATION_ID_CONFLICT'),
-    ).toBeInTheDocument();
-    expect(screen.getByText(CONFLICT_COPY)).toBeInTheDocument();
+    const safeError = await screen.findByText(
+      'The billing provider is unavailable. Try again later.',
+    );
+    expect(safeError.closest('[data-ouia-component-type="PF6/Alert"]')?.textContent).not.toContain(
+      EXTERNAL_ID,
+    );
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-    expectExternalIdOnlyIn(accountsTable());
+    expectExternalIdOnlyIn(accountsTable(), linkedTenantsTable(), remediationPanel());
     expect(accountLists).toBeGreaterThan(1);
     expect(assignmentLists).toBeGreaterThan(1);
   });
-
-  it.each(['ACCOUNT_AMBIGUOUS', 'AMBIGUOUS'])(
-    'shows ambiguity copy, not the provider-mismatch copy, for %s',
-    async (reason) => {
-      const user = userEvent.setup();
-      renderBillingPage({
-        onTenantBillingAssignmentCreate: () => {
-          throw billingError(Code.FailedPrecondition, reason);
-        },
-      });
-
-      await openAssignDialog(user);
-      await chooseNewAssignment(user);
-      await user.click(screen.getByRole('button', { name: 'Assign' }));
-
-      expect(await screen.findByText(`Reason code: ${reason}`)).toBeInTheDocument();
-      expect(screen.getByText(AMBIGUOUS_COPY)).toBeInTheDocument();
-      expect(screen.queryByText(CONFLICT_COPY)).not.toBeInTheDocument();
-      expectExternalIdOnlyIn(accountsTable());
-      expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-    },
-  );
-
-  it.each([
-    {
-      reason: 'ACCOUNT_ALREADY_BOUND',
-      message:
-        'This billing account is already linked to another tenant. The lists have been refreshed.',
-    },
-    {
-      reason: 'TENANT_ALREADY_BOUND',
-      message:
-        'This tenant already has a billing account. The list has been refreshed; use Reassign from the current assignment.',
-    },
-  ])(
-    'explains $reason safely after another admin changes an assignment',
-    async ({ reason, message }) => {
-      const user = userEvent.setup();
-      const calls = renderBillingPage({
-        onTenantBillingAssignmentCreate: () => {
-          throw billingError(Code.FailedPrecondition, reason);
-        },
-      });
-
-      await openAssignDialog(user);
-      await chooseNewAssignment(user);
-      await user.click(screen.getByRole('button', { name: 'Assign' }));
-
-      expect(await screen.findByText(`Reason code: ${reason}`)).toBeInTheDocument();
-      expect(
-        screen.getByText(
-          reason === 'ACCOUNT_ALREADY_BOUND'
-            ? 'This billing account is already linked to another tenant. The lists have been refreshed; choose a different account.'
-            : message,
-        ),
-      ).toBeInTheDocument();
-      expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-      expectExternalIdOnlyIn(accountsTable());
-      expect(calls.accounts).toBeGreaterThan(1);
-      expect(calls.assignments).toBeGreaterThan(1);
-    },
-  );
-
-  it('requires interval-close confirmation before reassigning and sends the supported Update request', async () => {
-    const user = userEvent.setup();
-    let updateRequest:
-      | Parameters<NonNullable<MockTransportOverrides['onTenantBillingAssignmentUpdate']>>[0]
-      | undefined;
-    let updateCalls = 0;
-    let currentAssignments = [...assignments];
-    renderBillingPage({
-      onTenantBillingAssignmentsList: () => ({ items: currentAssignments }),
-      onTenantBillingAssignmentUpdate: (request) => {
-        updateCalls += 1;
-        updateRequest = request;
-        const reassigned = create(TenantBillingAssignmentSchema, {
-          id: 'assignment-new-interval',
-          metadata: request.object?.metadata,
-          spec: request.object?.spec,
-          status: {
-            connectionState: TenantBillingAssignmentConnectionState.CONNECTED,
-            effectiveFromTimestamp: observed,
-          },
-        });
-        currentAssignments = [reassigned, assignments[1], assignments[2]];
-        return { object: reassigned };
-      },
-    });
-
-    const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
-    const currentRow = within(table).getAllByRole('row')[1];
-    await user.click(within(currentRow).getByRole('button', { name: 'Reassign' }));
-    await chooseOption(user, 'Billing account', 'Development account');
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-
-    expect(
-      screen.getByText('The current billing interval closes and a new interval starts now.'),
-    ).toBeInTheDocument();
-    expect(updateCalls).toBe(0);
-    await user.click(screen.getByRole('button', { name: 'Confirm reassign' }));
-
-    expect(updateCalls).toBe(1);
-    expect(await screen.findByText('Assignment reassigned: Billing connected')).toBeInTheDocument();
-    expect(updateCalls).toBe(1);
-    expect(updateRequest?.object?.id).toBe('assignment-1');
-    expect(updateRequest?.object?.metadata?.name).toBe('tenant-a-billing');
-    expect(updateRequest?.object?.metadata?.tenant).toBe('tenant-a');
-    expect(updateRequest?.object?.spec?.billingAccount?.id).toBe('acct-active');
-    expect(updateRequest?.updateMask?.paths).toEqual(['spec.billing_account']);
-  });
-
-  it('refreshes lists and reports an Aborted reassign without exposing the server message', async () => {
-    const user = userEvent.setup();
-    const calls = renderBillingPage({
-      onTenantBillingAssignmentUpdate: () => {
-        throw billingError(Code.Aborted);
-      },
-    });
-
-    const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
-    await user.click(
-      within(within(table).getAllByRole('row')[1]).getByRole('button', { name: 'Reassign' }),
-    );
-    await chooseOption(user, 'Billing account', 'Development account');
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm reassign' }));
-
-    expect(
-      await screen.findByText(
-        'The assignment changed while you were working. The lists have been refreshed; review the current assignment and try again.',
-      ),
-    ).toBeInTheDocument();
-    expect(calls.accounts).toBeGreaterThan(1);
-    expect(calls.assignments).toBeGreaterThan(1);
-    expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-    expectExternalIdOnlyIn(accountsTable());
-  });
-
-  it.each([
-    {
-      error: new ConnectError(RAW_PROVIDER_TEXT, Code.Unavailable),
-      message: 'The billing provider is unavailable. Try again later.',
-    },
-    {
-      error: new ConnectError(RAW_PROVIDER_TEXT, Code.InvalidArgument),
-      message: 'Review the tenant and billing account selection, then try again.',
-    },
-    {
-      error: billingError(Code.PermissionDenied),
-      message: 'You do not have permission to change billing assignments.',
-    },
-  ])(
-    'uses fixed copy for provider, validation and permission errors',
-    async ({ error, message }) => {
-      const user = userEvent.setup();
-      renderBillingPage({
-        onTenantBillingAssignmentCreate: () => {
-          throw error;
-        },
-      });
-
-      await openAssignDialog(user);
-      await chooseNewAssignment(user);
-      await user.click(screen.getByRole('button', { name: 'Assign' }));
-
-      expect(await screen.findByText(message)).toBeInTheDocument();
-      expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-      expectExternalIdOnlyIn(accountsTable());
-    },
-  );
 
   it('never sends BillingAccounts or TenantBillingAssignments Get/Delete RPCs', async () => {
     const calls = renderBillingPage();

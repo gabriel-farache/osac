@@ -26,7 +26,11 @@ describe('BillingAccountsTable', () => {
     renderWithProviders(<BillingAccountsTable accounts={accounts} />);
 
     const table = screen.getByRole('grid', { name: 'Billing accounts' });
-    expect(within(table).getByRole('columnheader', { name: 'Account number' })).toBeInTheDocument();
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual(['Billing account', 'External ID', 'Account number', 'Status', 'Base currency']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-123');
     expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');

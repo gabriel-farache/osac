@@ -4,7 +4,6 @@ import type { BillingAccount } from '@osac/types/private';
 
 import { billingAccountStatusLabel } from './billingStatusLabel';
 import { useTranslation } from '../../hooks/useTranslation';
-import { Timestamp } from '../Primitives/Timestamp';
 import { ResourceStatusLabel } from '../Resource/ResourceStatusLabel';
 
 interface BillingAccountsTableProps {
@@ -19,7 +18,6 @@ const BillingAccountsTable = ({ accounts }: BillingAccountsTableProps) => {
     accountNumber: t('Account number'),
     status: t('Status'),
     currency: t('Base currency'),
-    observed: t('Status observed at'),
   };
 
   return (
@@ -31,7 +29,6 @@ const BillingAccountsTable = ({ accounts }: BillingAccountsTableProps) => {
           <Th>{columns.accountNumber}</Th>
           <Th>{columns.status}</Th>
           <Th>{columns.currency}</Th>
-          <Th>{columns.observed}</Th>
         </Tr>
       </Thead>
       <Tbody>
@@ -47,9 +44,6 @@ const BillingAccountsTable = ({ accounts }: BillingAccountsTableProps) => {
             </Td>
             <Td dataLabel={columns.currency}>
               {account.status?.baseCurrency || t('Not provided')}
-            </Td>
-            <Td dataLabel={columns.observed}>
-              <Timestamp value={account.status?.stateObservationTimestamp} />
             </Td>
           </Tr>
         ))}

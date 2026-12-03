@@ -17,7 +17,6 @@ import { mapBillingConnectError } from '../../api/v1/billing-errors';
 import { billingProviderDisplayName } from '../../api/v1/billing-provider';
 import BillingAccountsSection from '../../components/Billing/BillingAccountsSection';
 import { isCurrentAssignment } from '../../components/Billing/billingAssignment';
-import BillingAssignmentDialog from '../../components/Billing/BillingAssignmentDialog';
 import BillingAssignmentErrorAlert from '../../components/Billing/BillingAssignmentErrorAlert';
 import BillingErrorState from '../../components/Billing/BillingErrorState';
 import BillingLinkedTenantsSection from '../../components/Billing/BillingLinkedTenantsSection';
@@ -51,8 +50,7 @@ export const BillingPage = () => {
     refetchAccounts: accounts.refetch,
     refetchAssignments: assignments.refetch,
   });
-  const { dialog, operationError, operationResult, isSubmitting, resubmittingAssignmentId } =
-    actions;
+  const { operationError, operationResult, isSubmitting, resubmittingAssignmentId } = actions;
 
   if (
     !allowed ||
@@ -66,6 +64,7 @@ export const BillingPage = () => {
     : t('billing provider');
   const accountList = accounts.data ?? [];
   const assignmentList = assignments.data ?? [];
+  const currentAssignments = assignmentList.filter(isCurrentAssignment);
   const tenantList = tenants.data?.items ?? [];
   const accountsById = new Map(accountList.map((account) => [account.id, account]));
   const tenantNames = new Map(
@@ -74,9 +73,7 @@ export const BillingPage = () => {
   const activeAccountCount = accounts.data
     ? accountList.filter((account) => account.status?.state === BillingAccountState.ACTIVE).length
     : undefined;
-  const linkedTenantCount = assignments.data
-    ? assignmentList.filter(isCurrentAssignment).length
-    : undefined;
+  const linkedTenantCount = assignments.data ? currentAssignments.length : undefined;
 
   const refresh = () => {
     void accounts.refetch();
@@ -119,8 +116,8 @@ export const BillingPage = () => {
             })}
           </Alert>
         </StackItem>
-        {!dialog && operationErrorAlert && <StackItem>{operationErrorAlert}</StackItem>}
-        {!dialog && operationResult && (
+        {operationErrorAlert && <StackItem>{operationErrorAlert}</StackItem>}
+        {operationResult && (
           <StackItem>
             <Alert variant="success" title={operationResult} isInline />
           </StackItem>
@@ -134,16 +131,14 @@ export const BillingPage = () => {
         </StackItem>
         <StackItem>
           <BillingLinkedTenantsSection
-            assignments={assignmentList}
+            assignments={currentAssignments}
             assignmentsError={assignments.error}
             assignmentsLoading={assignments.isLoading}
             accountsById={accountsById}
             tenantNames={tenantNames}
             isSubmitting={isSubmitting}
             resubmittingAssignmentId={resubmittingAssignmentId}
-            onAssign={actions.openAssignDialog}
             onRefresh={refresh}
-            onReassign={actions.openReassignDialog}
             onResubmit={(assignment) => void actions.resubmitAssignment(assignment)}
           />
         </StackItem>
@@ -160,38 +155,18 @@ export const BillingPage = () => {
   };
 
   return (
-    <>
-      <ListPage
-        title={t('Billing')}
-        description={
-          billingConfigured
-            ? t(
-                'Account status comes from {{provider}}. Linked tenants are {{provider}} accounts with an External ID set for OSAC.',
-                { provider: providerName },
-              )
-            : undefined
-        }
-      >
-        {renderBody()}
-      </ListPage>
-      {dialog && billingConfigured && (
-        <BillingAssignmentDialog
-          mode={dialog.mode}
-          assignment={dialog.mode === 'reassign' ? dialog.assignment : undefined}
-          accounts={accountList}
-          tenants={tenantList}
-          assignments={assignmentList}
-          accountsLoading={accounts.isLoading}
-          tenantsLoading={tenants.isLoading}
-          accountsError={Boolean(accounts.error)}
-          tenantsError={Boolean(tenants.error)}
-          isSubmitting={isSubmitting}
-          errorAlert={operationErrorAlert}
-          onClose={actions.closeDialog}
-          onAssign={actions.assignTenant}
-          onReassign={actions.reassignTenant}
-        />
-      )}
-    </>
+    <ListPage
+      title={t('Billing')}
+      description={
+        billingConfigured
+          ? t(
+              'Account status comes from {{provider}}. Linked tenants are {{provider}} accounts with an External ID set for OSAC.',
+              { provider: providerName },
+            )
+          : undefined
+      }
+    >
+      {renderBody()}
+    </ListPage>
   );
 };

@@ -1,9 +1,9 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { BillingAccountState, TenantBillingAssignmentConnectionState } from '@osac/types/private';
+import { BillingAccountState } from '@osac/types/private';
 
-import { billingAccountStatusLabel, billingAssignmentStatusLabel } from './billingStatusLabel';
+import { billingAccountStatusLabel } from './billingStatusLabel';
 
 const t = ((key: string) => key) as TFunction;
 
@@ -15,17 +15,5 @@ describe('billingAccountStatusLabel', () => {
     [undefined, 'unspecified', 'Unknown'],
   ])('maps state %s to %s with text "%s"', (state, status, text) => {
     expect(billingAccountStatusLabel(state, t)).toEqual({ status, text });
-  });
-});
-
-describe('billingAssignmentStatusLabel', () => {
-  it.each([
-    [TenantBillingAssignmentConnectionState.CONNECTED, 'ready', 'Billing connected'],
-    [TenantBillingAssignmentConnectionState.FAILED, 'failed', 'Billing account not linked'],
-    [TenantBillingAssignmentConnectionState.PENDING, 'progressing', 'Billing pending'],
-    [TenantBillingAssignmentConnectionState.UNSPECIFIED, 'unspecified', 'Billing not linked yet'],
-    [undefined, 'unspecified', 'Billing not linked yet'],
-  ])('maps connection state %s to %s with text "%s"', (state, status, text) => {
-    expect(billingAssignmentStatusLabel(state, t)).toEqual({ status, text });
   });
 });

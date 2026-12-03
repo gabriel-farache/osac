@@ -2,8 +2,6 @@ import {
   Button,
   EmptyState,
   EmptyStateBody,
-  Flex,
-  FlexItem,
   Stack,
   StackItem,
   Title,
@@ -11,7 +9,7 @@ import {
 
 import type { BillingAccount, TenantBillingAssignment } from '@osac/types/private';
 
-import { hasPendingRemediation, isCurrentAssignment } from './billingAssignment';
+import { hasPendingRemediation } from './billingAssignment';
 import BillingAssignmentsTable from './BillingAssignmentsTable';
 import BillingErrorState from './BillingErrorState';
 import PendingBillingAssignmentPanel from './PendingBillingAssignmentPanel';
@@ -26,9 +24,7 @@ interface BillingLinkedTenantsSectionProps {
   tenantNames: ReadonlyMap<string, string>;
   isSubmitting: boolean;
   resubmittingAssignmentId: string;
-  onAssign: () => void;
   onRefresh: () => void;
-  onReassign: (assignment: TenantBillingAssignment) => void;
   onResubmit: (assignment: TenantBillingAssignment) => void;
 }
 
@@ -40,9 +36,7 @@ const BillingLinkedTenantsSection = ({
   tenantNames,
   isSubmitting,
   resubmittingAssignmentId,
-  onAssign,
   onRefresh,
-  onReassign,
   onResubmit,
 }: BillingLinkedTenantsSectionProps) => {
   const { t } = useTranslation();
@@ -73,23 +67,18 @@ const BillingLinkedTenantsSection = ({
             assignments={assignments}
             accountsById={accountsById}
             tenantNames={tenantNames}
-            onReassign={onReassign}
           />
         </StackItem>
-        {assignments
-          .filter(
-            (assignment) => isCurrentAssignment(assignment) && hasPendingRemediation(assignment),
-          )
-          .map((assignment) => (
-            <StackItem key={`remediation-${assignment.id}`}>
-              <PendingBillingAssignmentPanel
-                assignment={assignment}
-                account={accountsById.get(assignment.spec?.billingAccount?.id ?? '')}
-                isSubmitting={isSubmitting && resubmittingAssignmentId === assignment.id}
-                onResubmit={onResubmit}
-              />
-            </StackItem>
-          ))}
+        {assignments.filter(hasPendingRemediation).map((assignment) => (
+          <StackItem key={`remediation-${assignment.id}`}>
+            <PendingBillingAssignmentPanel
+              assignment={assignment}
+              account={accountsById.get(assignment.spec?.billingAccount?.id ?? '')}
+              isSubmitting={isSubmitting && resubmittingAssignmentId === assignment.id}
+              onResubmit={onResubmit}
+            />
+          </StackItem>
+        ))}
       </Stack>
     );
   };
@@ -97,21 +86,9 @@ const BillingLinkedTenantsSection = ({
   return (
     <Stack hasGutter>
       <StackItem>
-        <Flex
-          justifyContent={{ default: 'justifyContentSpaceBetween' }}
-          alignItems={{ default: 'alignItemsCenter' }}
-        >
-          <FlexItem>
-            <Title headingLevel="h2" size="xl">
-              {t('Linked OSAC tenants')}
-            </Title>
-          </FlexItem>
-          <FlexItem>
-            <Button variant="primary" onClick={onAssign} isDisabled={isSubmitting}>
-              {t('Assign tenant')}
-            </Button>
-          </FlexItem>
-        </Flex>
+        <Title headingLevel="h2" size="xl">
+          {t('Linked OSAC tenants')}
+        </Title>
       </StackItem>
       <StackItem>
         <Button variant="secondary" onClick={onRefresh} isDisabled={isSubmitting}>
