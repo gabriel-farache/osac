@@ -1,15 +1,55 @@
+import { create } from '@bufbuild/protobuf';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { BillingAccountState, TenantBillingAssignmentConnectionState } from '@osac/types/private';
+import {
+  BillingAccountSchema,
+  BillingAccountState,
+  TenantBillingAssignmentConnectionState,
+} from '@osac/types/private';
 
 import {
   billingAccountAvailabilityLabel,
+  billingAccountStateLabel,
   isBillingAccountSelectable,
+  isValidBillingAccount,
   tenantBillingAssignmentStateLabel,
+  validBillingAccounts,
 } from './billing-account';
 
 const t = ((key: string) => key) as TFunction;
+
+const account = (id: string, displayName?: string) =>
+  create(BillingAccountSchema, { id, status: { displayName } });
+
+describe('isValidBillingAccount', () => {
+  it('requires a non-empty trimmed display name', () => {
+    expect(isValidBillingAccount(account('a', 'Production'))).toBe(true);
+    expect(isValidBillingAccount(account('b', ''))).toBe(false);
+    expect(isValidBillingAccount(account('c', '   '))).toBe(false);
+    expect(isValidBillingAccount(create(BillingAccountSchema, { id: 'd' }))).toBe(false);
+  });
+});
+
+describe('validBillingAccounts', () => {
+  it('keeps only accounts with a display name and preserves their order', () => {
+    const named = [account('a', 'Alpha'), account('c', 'Gamma')];
+    expect(validBillingAccounts([named[0], account('b', ' '), named[1], account('d')])).toEqual(
+      named,
+    );
+  });
+});
+
+describe('billingAccountStateLabel', () => {
+  it.each([
+    [BillingAccountState.ACTIVE, 'Active'],
+    [BillingAccountState.INACTIVE, 'Inactive'],
+    [BillingAccountState.UNKNOWN, 'Unknown'],
+    [undefined, 'Unknown'],
+  ])('labels state %s with only the state word %s', (state, label) => {
+    expect(billingAccountStateLabel(state, t)).toBe(label);
+  });
+});
 
 describe('isBillingAccountSelectable', () => {
   it('allows an active account only when it is not already linked', () => {

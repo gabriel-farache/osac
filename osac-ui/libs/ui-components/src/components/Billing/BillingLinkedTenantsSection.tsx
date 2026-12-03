@@ -22,7 +22,6 @@ interface BillingLinkedTenantsSectionProps {
   assignments: TenantBillingAssignment[];
   assignmentsError: unknown;
   assignmentsLoading: boolean;
-  accountNames: ReadonlyMap<string, string>;
   accountsById: ReadonlyMap<string, BillingAccount>;
   tenantNames: ReadonlyMap<string, string>;
   isSubmitting: boolean;
@@ -37,7 +36,6 @@ const BillingLinkedTenantsSection = ({
   assignments,
   assignmentsError,
   assignmentsLoading,
-  accountNames,
   accountsById,
   tenantNames,
   isSubmitting,
@@ -73,7 +71,6 @@ const BillingLinkedTenantsSection = ({
         <StackItem>
           <BillingAssignmentsTable
             assignments={assignments}
-            accountNames={accountNames}
             accountsById={accountsById}
             tenantNames={tenantNames}
             onReassign={onReassign}

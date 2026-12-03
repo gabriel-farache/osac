@@ -8,6 +8,7 @@ import {
   TenantBillingAssignments,
 } from '@osac/types/private';
 
+import { validBillingAccounts } from './billing-account';
 import { type ListParams } from '../types';
 import {
   useCreateResource,
@@ -46,7 +47,7 @@ export const useBillingAccounts = (
     enabled: options.enabled ?? true,
     refetchInterval: false,
   });
-  return { ...query, data: query.data?.items };
+  return { ...query, data: query.data?.items && validBillingAccounts(query.data.items) };
 };
 
 export const useTenantBillingAssignments = (

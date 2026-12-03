@@ -13,14 +13,10 @@ import {
   useBillingProviderStatus,
   useTenantBillingAssignments,
 } from '../../api/v1/billing';
-import { billingAccountNameLabel } from '../../api/v1/billing-account';
 import { mapBillingConnectError } from '../../api/v1/billing-errors';
 import { billingProviderDisplayName } from '../../api/v1/billing-provider';
 import BillingAccountsSection from '../../components/Billing/BillingAccountsSection';
-import {
-  currentLinkedAccountIds,
-  isCurrentAssignment,
-} from '../../components/Billing/billingAssignment';
+import { isCurrentAssignment } from '../../components/Billing/billingAssignment';
 import BillingAssignmentDialog from '../../components/Billing/BillingAssignmentDialog';
 import BillingAssignmentErrorAlert from '../../components/Billing/BillingAssignmentErrorAlert';
 import BillingErrorState from '../../components/Billing/BillingErrorState';
@@ -72,13 +68,6 @@ export const BillingPage = () => {
   const accountList = accounts.data ?? [];
   const assignmentList = assignments.data ?? [];
   const tenantList = tenants.data?.items ?? [];
-  const linkedAccountIds = currentLinkedAccountIds(assignmentList);
-  const accountNames = new Map(
-    accountList.map((account) => [
-      account.id,
-      billingAccountNameLabel(account.status?.displayName, t),
-    ]),
-  );
   const accountsById = new Map(accountList.map((account) => [account.id, account]));
   const tenantNames = new Map(
     tenantList.map((tenant) => [tenant.id, tenant.metadata?.name || tenant.id]),
@@ -164,7 +153,6 @@ export const BillingPage = () => {
             assignments={assignmentList}
             assignmentsError={assignments.error}
             assignmentsLoading={assignments.isLoading}
-            accountNames={accountNames}
             accountsById={accountsById}
             tenantNames={tenantNames}
             isSubmitting={isSubmitting}
@@ -180,7 +168,6 @@ export const BillingPage = () => {
             accounts={accountList}
             accountsError={accounts.error}
             accountsLoading={accounts.isLoading}
-            linkedAccountIds={linkedAccountIds}
             providerName={providerName}
           />
         </StackItem>

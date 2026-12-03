@@ -259,6 +259,15 @@ const expectExternalIdOnlyIn = (...scopes: HTMLElement[]) => {
 
 const accountsTable = () => screen.getByRole('grid', { name: 'Billing accounts', hidden: true });
 
+const expandAccountsSection = async (user: UserEvent) => {
+  await user.click(await screen.findByRole('button', { name: /^Billing accounts/ }));
+};
+
+const expandAccountsTable = async (user: UserEvent) => {
+  await expandAccountsSection(user);
+  return screen.findByRole('grid', { name: 'Billing accounts' });
+};
+
 const remediationPanel = () =>
   screen.getByRole('region', { name: 'Billing assignment remediation' });
 
@@ -284,7 +293,7 @@ describe('BillingPage', () => {
       }),
     });
 
-    await screen.findByRole('grid', { name: 'Billing accounts' });
+    await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
     expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
   });
 
@@ -308,41 +317,59 @@ describe('BillingPage', () => {
     expect(within(linkedCard).getByText('2')).toBeInTheDocument();
   });
 
-  it('lists accounts with text status labels and the already-linked state', async () => {
+  it('collapses the billing accounts section by default and expands it on click', async () => {
+    const user = userEvent.setup();
+    const calls = renderBillingPage();
+
+    const toggle = await screen.findByRole('button', { name: 'Billing accounts (5)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(accountsTable()).not.toBeVisible();
+    expect(calls.accounts).toBe(1);
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('grid', { name: 'Billing accounts' })).toBeVisible();
+    expect(calls.accounts).toBe(1);
+  });
+
+  it('lists accounts with plain state labels', async () => {
+    const user = userEvent.setup();
     renderBillingPage();
 
-    const table = await screen.findByRole('grid', { name: 'Billing accounts' });
+    const table = await expandAccountsTable(user);
     expect(within(table).getByRole('cell', { name: 'Development account' })).toBeInTheDocument();
-    expect(within(table).getByRole('cell', { name: 'Active' })).toBeInTheDocument();
-    expect(within(table).getAllByRole('cell', { name: 'Already linked' })).toHaveLength(2);
+    expect(within(table).getAllByRole('cell', { name: 'Active' })).toHaveLength(3);
+    expect(within(table).getByRole('cell', { name: 'Inactive' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: 'Unknown' })).toBeInTheDocument();
     expect(
-      within(table).getByRole('cell', { name: 'Billing account inactive' }),
-    ).toBeInTheDocument();
-    expect(
-      within(table).getByRole('cell', { name: 'Billing account state unknown' }),
-    ).toBeInTheDocument();
+      within(table).queryByText(/Already linked|account inactive|state unknown/),
+    ).not.toBeInTheDocument();
     expect(within(table).getAllByRole('row')).toHaveLength(6);
-    expect(screen.getByText('Active').closest('.pf-v6-c-label')).toHaveClass('pf-m-green');
-    expect(screen.getByText('Billing account inactive').closest('.pf-v6-c-label')).toHaveClass(
+    within(table)
+      .getAllByText('Active')
+      .forEach((label) => expect(label.closest('.pf-v6-c-label')).toHaveClass('pf-m-green'));
+    expect(within(table).getByText('Inactive').closest('.pf-v6-c-label')).toHaveClass('pf-m-red');
+    expect(within(table).getByText('Unknown').closest('.pf-v6-c-label')).not.toHaveClass(
+      'pf-m-green',
       'pf-m-red',
     );
-    expect(
-      screen.getByText('Billing account state unknown').closest('.pf-v6-c-label'),
-    ).not.toHaveClass('pf-m-green', 'pf-m-red');
   });
 
   it('shows an explicit not-provided label when the base currency is empty', async () => {
+    const user = userEvent.setup();
     renderBillingPage();
 
-    const table = await screen.findByRole('grid', { name: 'Billing accounts' });
+    const table = await expandAccountsTable(user);
     expect(within(table).getByRole('cell', { name: 'Not provided' })).toBeInTheDocument();
     expect(within(table).getByRole('cell', { name: 'USD' })).toBeInTheDocument();
   });
 
   it('shows the external billing account ID in the accounts table, or a dash when none is stored', async () => {
+    const user = userEvent.setup();
     renderBillingPage();
 
-    const table = await screen.findByRole('grid', { name: 'Billing accounts' });
+    const table = await expandAccountsTable(user);
     expect(within(table).getByRole('columnheader', { name: 'External ID' })).toBeInTheDocument();
     expect(within(table).getByRole('cell', { name: EXTERNAL_ID })).toBeInTheDocument();
     const rows = within(table).getAllByRole('row').slice(1);
@@ -356,6 +383,7 @@ describe('BillingPage', () => {
   });
 
   it('shows provider account numbers in the accounts and linked-tenants tables', async () => {
+    const user = userEvent.setup();
     renderBillingPage({
       onBillingAccountsList: () => ({
         items: accounts.map((account) =>
@@ -379,7 +407,7 @@ describe('BillingPage', () => {
       }),
     });
 
-    const table = await screen.findByRole('grid', { name: 'Billing accounts' });
+    const table = await expandAccountsTable(user);
     expect(within(table).getByRole('columnheader', { name: 'Account number' })).toBeInTheDocument();
     const accountRows = within(table).getAllByRole('row').slice(1);
     expect(within(accountRows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-001');
@@ -394,7 +422,7 @@ describe('BillingPage', () => {
     expect(within(linkedRows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');
   });
 
-  it('labels an account without a provider name explicitly in the table and account options', async () => {
+  it('leaves accounts without a display name out of the table, counts and account options', async () => {
     const user = userEvent.setup();
     renderBillingPage({
       onBillingAccountsList: () => ({
@@ -405,29 +433,38 @@ describe('BillingPage', () => {
             status: { baseCurrency: 'USD', state: BillingAccountState.ACTIVE },
           }),
           create(BillingAccountSchema, {
-            id: 'acct-unnamed-inactive',
-            status: { state: BillingAccountState.INACTIVE },
+            id: 'acct-blank',
+            status: { displayName: '   ', state: BillingAccountState.ACTIVE },
           }),
         ],
       }),
     });
 
-    const table = await screen.findByRole('grid', { name: 'Billing accounts' });
-    const unnamedNames = within(table).getAllByText('Name not provided by provider');
-    expect(unnamedNames).toHaveLength(2);
-    unnamedNames.forEach((name) => expect(name).toHaveClass('pf-v6-u-text-color-subtle'));
+    const table = await expandAccountsTable(user);
+    expect(within(table).getAllByRole('row')).toHaveLength(6);
+    expect(screen.getByRole('button', { name: 'Billing accounts (5)' })).toBeInTheDocument();
+    const activeCard = screen.getByRole('article', { name: 'Active M360 accounts' });
+    expect(within(activeCard).getByText('3')).toBeInTheDocument();
 
     await openAssignDialog(user);
     await user.click(screen.getByRole('button', { name: 'Billing account' }));
-    expect(
-      await screen.findByRole('option', { name: 'Name not provided by provider' }),
-    ).not.toHaveAttribute('aria-disabled', 'true');
-    expect(
-      await screen.findByRole('option', {
-        name: /Name not provided by provider.*Billing account inactive/,
-      }),
-    ).toBeDisabled();
+    expect(await screen.findAllByRole('option')).toHaveLength(5);
+    expect(document.body.textContent).not.toContain('Name not provided');
     expectExternalIdOnlyIn(accountsTable());
+  });
+
+  it('shows a dash instead of crashing when an assignment points to a filtered account', async () => {
+    renderBillingPage({
+      onBillingAccountsList: () => ({
+        items: accounts.filter((account) => account.id !== 'acct-linked'),
+      }),
+    });
+
+    const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
+    const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
+    expect(cells[1]).toHaveTextContent('—');
+    expect(cells[2]).toHaveTextContent('—');
+    expect(within(table).getByRole('cell', { name: 'Billing connected' })).toBeInTheDocument();
   });
 
   it('lists linked tenants with assignment state text and effective intervals', async () => {
@@ -505,18 +542,22 @@ describe('BillingPage', () => {
   });
 
   it('shows an empty state when no accounts are discovered', async () => {
+    const user = userEvent.setup();
     renderBillingPage({ onBillingAccountsList: () => ({ items: [] }) });
 
+    await expandAccountsSection(user);
     expect(await screen.findByText('No billing accounts found')).toBeInTheDocument();
   });
 
   it('explains an account list failure with only its allowlisted reason code', async () => {
+    const user = userEvent.setup();
     renderBillingPage({
       onBillingAccountsList: () => {
         throw billingError(Code.Unavailable, 'BILLING_PROVIDER_UNAVAILABLE');
       },
     });
 
+    await expandAccountsSection(user);
     expect(
       await screen.findByRole('heading', { name: 'Could not load billing accounts' }),
     ).toBeInTheDocument();
@@ -529,12 +570,14 @@ describe('BillingPage', () => {
   });
 
   it('uses a generic explanation and no code for unlisted failures', async () => {
+    const user = userEvent.setup();
     renderBillingPage({
       onBillingAccountsList: () => {
         throw new ConnectError(RAW_PROVIDER_TEXT, Code.Internal);
       },
     });
 
+    await expandAccountsSection(user);
     expect(
       await screen.findByText('Billing data could not be loaded. Try again later.'),
     ).toBeInTheDocument();
@@ -577,21 +620,24 @@ describe('BillingPage', () => {
   });
 
   it('never renders the external billing account id, balances, or invoice data in errors', async () => {
+    const user = userEvent.setup();
     renderBillingPage({
       onBillingAccountsList: () => {
         throw new ConnectError(`provider error ${EXTERNAL_ID}`, Code.Internal);
       },
     });
 
+    await expandAccountsSection(user);
     await screen.findByRole('heading', { name: 'Could not load billing accounts' });
     expect(document.body.textContent).not.toContain(EXTERNAL_ID);
     expectNoBillingData();
   });
 
   it('never renders the external billing account id or billing data in the page', async () => {
+    const user = userEvent.setup();
     renderBillingPage();
 
-    await screen.findByRole('grid', { name: 'Billing accounts' });
+    await expandAccountsTable(user);
     expectExternalIdOnlyIn(accountsTable());
     expectNoBillingData();
   });
@@ -1079,7 +1125,7 @@ describe('BillingPage', () => {
 
   it('never sends BillingAccounts or TenantBillingAssignments Get/Delete RPCs', async () => {
     const calls = renderBillingPage();
-    await screen.findByRole('grid', { name: 'Billing accounts' });
+    await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
 
     const forbiddenCalls = calls.rpcSpy.mock.calls
       .map(([method]) => `${method.parent.typeName}.${method.name.toLowerCase()}`)

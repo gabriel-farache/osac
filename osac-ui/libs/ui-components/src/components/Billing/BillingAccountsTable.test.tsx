@@ -23,7 +23,7 @@ describe('BillingAccountsTable', () => {
         status: { displayName: 'Another account', state: BillingAccountState.ACTIVE },
       }),
     ];
-    renderWithProviders(<BillingAccountsTable accounts={accounts} linkedAccountIds={new Set()} />);
+    renderWithProviders(<BillingAccountsTable accounts={accounts} />);
 
     const table = screen.getByRole('grid', { name: 'Billing accounts' });
     expect(within(table).getByRole('columnheader', { name: 'Account number' })).toBeInTheDocument();

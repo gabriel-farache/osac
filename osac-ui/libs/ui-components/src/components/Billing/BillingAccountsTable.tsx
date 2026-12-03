@@ -9,10 +9,9 @@ import { ResourceStatusLabel } from '../Resource/ResourceStatusLabel';
 
 interface BillingAccountsTableProps {
   accounts: BillingAccount[];
-  linkedAccountIds: ReadonlySet<string>;
 }
 
-const BillingAccountsTable = ({ accounts, linkedAccountIds }: BillingAccountsTableProps) => {
+const BillingAccountsTable = ({ accounts }: BillingAccountsTableProps) => {
   const { t } = useTranslation();
   const columns = {
     account: t('Billing account'),
@@ -38,25 +37,13 @@ const BillingAccountsTable = ({ accounts, linkedAccountIds }: BillingAccountsTab
       <Tbody>
         {accounts.map((account) => (
           <Tr key={account.id}>
-            <Td dataLabel={columns.account}>
-              {account.status?.displayName || (
-                <span className="pf-v6-u-text-color-subtle">
-                  {t('Name not provided by provider')}
-                </span>
-              )}
-            </Td>
+            <Td dataLabel={columns.account}>{account.status?.displayName}</Td>
             <Td dataLabel={columns.externalId}>
               {account.status?.externalBillingAccountId || '—'}
             </Td>
             <Td dataLabel={columns.accountNumber}>{account.status?.accountNumber || '—'}</Td>
             <Td dataLabel={columns.status}>
-              <ResourceStatusLabel
-                {...billingAccountStatusLabel(
-                  account.status?.state,
-                  linkedAccountIds.has(account.id),
-                  t,
-                )}
-              />
+              <ResourceStatusLabel {...billingAccountStatusLabel(account.status?.state, t)} />
             </Td>
             <Td dataLabel={columns.currency}>
               {account.status?.baseCurrency || t('Not provided')}

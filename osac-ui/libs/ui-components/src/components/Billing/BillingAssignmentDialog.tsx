@@ -18,10 +18,7 @@ import type { BillingAccount, Tenant, TenantBillingAssignment } from '@osac/type
 import BillingAssignmentFields, {
   type BillingAssignmentFormValues,
 } from './BillingAssignmentFields';
-import {
-  billingAccountNameLabel,
-  tenantBillingAssignmentStateLabel,
-} from '../../api/v1/billing-account';
+import { tenantBillingAssignmentStateLabel } from '../../api/v1/billing-account';
 import { useTranslation } from '../../hooks/useTranslation';
 import { Timestamp } from '../Primitives/Timestamp';
 
@@ -74,9 +71,7 @@ const BillingAssignmentDialog = ({
   const assignedAccount = accounts.find(
     (account) => account.id === assignment?.spec?.billingAccount?.id,
   );
-  const assignedAccountName = assignedAccount
-    ? billingAccountNameLabel(assignedAccount.status?.displayName, t)
-    : '—';
+  const assignedAccountName = assignedAccount?.status?.displayName || '—';
   const initialValues: BillingAssignmentFormValues = {
     tenantId: isReassign ? currentTenantId : (fixedTenantId ?? ''),
     tenantSearch: '',

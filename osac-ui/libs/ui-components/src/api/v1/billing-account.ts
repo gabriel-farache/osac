@@ -1,14 +1,35 @@
 import type { TFunction } from 'i18next';
 
-import { BillingAccountState, TenantBillingAssignmentConnectionState } from '@osac/types/private';
+import {
+  type BillingAccount,
+  BillingAccountState,
+  TenantBillingAssignmentConnectionState,
+} from '@osac/types/private';
+
+export const isValidBillingAccount = (account: BillingAccount): boolean =>
+  (account.status?.displayName ?? '').trim() !== '';
+
+export const validBillingAccounts = (accounts: BillingAccount[]): BillingAccount[] =>
+  accounts.filter(isValidBillingAccount);
 
 export const isBillingAccountSelectable = (
   state: BillingAccountState | undefined,
   alreadyLinked: boolean,
 ): boolean => state === BillingAccountState.ACTIVE && !alreadyLinked;
 
-export const billingAccountNameLabel = (displayName: string | undefined, t: TFunction): string =>
-  displayName || t('Name not provided by provider');
+export const billingAccountStateLabel = (
+  state: BillingAccountState | undefined,
+  t: TFunction,
+): string => {
+  switch (state) {
+    case BillingAccountState.ACTIVE:
+      return t('Active');
+    case BillingAccountState.INACTIVE:
+      return t('Inactive');
+    default:
+      return t('Unknown');
+  }
+};
 
 export const billingAccountAvailabilityLabel = (
   state: BillingAccountState | undefined,

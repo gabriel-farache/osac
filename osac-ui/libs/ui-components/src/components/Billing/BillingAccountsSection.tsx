@@ -1,4 +1,5 @@
-import { EmptyState, EmptyStateBody, Title } from '@patternfly/react-core';
+import { useState } from 'react';
+import { EmptyState, EmptyStateBody, ExpandableSection } from '@patternfly/react-core';
 
 import type { BillingAccount } from '@osac/types/private';
 
@@ -11,7 +12,6 @@ interface BillingAccountsSectionProps {
   accounts: BillingAccount[];
   accountsError: unknown;
   accountsLoading: boolean;
-  linkedAccountIds: ReadonlySet<string>;
   providerName: string;
 }
 
@@ -19,10 +19,13 @@ const BillingAccountsSection = ({
   accounts,
   accountsError,
   accountsLoading,
-  linkedAccountIds,
   providerName,
 }: BillingAccountsSectionProps) => {
   const { t } = useTranslation();
+  const [isExpanded, setIsExpanded] = useState(false);
+  const countLabel = accountsLoading || accountsError ? undefined : accounts.length;
+  const toggleText =
+    countLabel === undefined ? t('Billing accounts') : `${t('Billing accounts')} (${countLabel})`;
 
   const renderContent = () => {
     if (accountsError) {
@@ -44,16 +47,18 @@ const BillingAccountsSection = ({
         </EmptyState>
       );
     }
-    return <BillingAccountsTable accounts={accounts} linkedAccountIds={linkedAccountIds} />;
+    return <BillingAccountsTable accounts={accounts} />;
   };
 
   return (
-    <>
-      <Title headingLevel="h2" size="xl">
-        {t('Billing accounts')}
-      </Title>
+    <ExpandableSection
+      isExpanded={isExpanded}
+      onToggle={(_event, expanded) => setIsExpanded(expanded)}
+      toggleText={toggleText}
+      toggleWrapper="h2"
+    >
       {renderContent()}
-    </>
+    </ExpandableSection>
   );
 };
 

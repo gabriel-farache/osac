@@ -28,7 +28,7 @@ const assignment = (
 
 const accountWithNumber = create(BillingAccountSchema, {
   id: 'acct-1',
-  status: { accountNumber: 'ACC-123' },
+  status: { displayName: 'Production account', accountNumber: 'ACC-123' },
 });
 
 const renderTable = (
@@ -39,7 +39,6 @@ const renderTable = (
   renderWithProviders(
     <BillingAssignmentsTable
       assignments={assignments}
-      accountNames={new Map([['acct-1', 'Production account']])}
       accountsById={accountsById}
       tenantNames={tenantNames}
       onReassign={vi.fn()}
@@ -94,8 +93,22 @@ describe('BillingAssignmentsTable', () => {
     const table = screen.getByRole('grid', { name: 'Linked OSAC tenants' });
     expect(within(table).getByRole('columnheader', { name: 'Account number' })).toBeInTheDocument();
     const rows = within(table).getAllByRole('row').slice(1);
+    expect(within(rows[0]).getAllByRole('cell')[1]).toHaveTextContent('Production account');
     expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-123');
     expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');
+  });
+
+  it('shows dashes for the account name and number when the account is not listed', () => {
+    renderTable(
+      [assignment('a1', 'tenant-a', TenantBillingAssignmentConnectionState.CONNECTED, 'acct-gone')],
+      new Map(),
+      new Map(),
+    );
+
+    const table = screen.getByRole('grid', { name: 'Linked OSAC tenants' });
+    const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
+    expect(cells[1]).toHaveTextContent('—');
+    expect(cells[2]).toHaveTextContent('—');
   });
 
   it.each([

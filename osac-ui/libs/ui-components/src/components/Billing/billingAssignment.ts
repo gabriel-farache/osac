@@ -11,8 +11,8 @@ import {
 
 import {
   billingAccountAvailabilityLabel,
-  billingAccountNameLabel,
   isBillingAccountSelectable,
+  validBillingAccounts,
 } from '../../api/v1/billing-account';
 import { type SafeBillingError, mapBillingConnectError } from '../../api/v1/billing-errors';
 import type { SelectFieldOption } from '../Form/SelectField';
@@ -38,7 +38,7 @@ export const billingAccountSelectOptions = (
   return accounts.map((account) => {
     const alreadyLinked = linkedAccountIds.has(account.id);
     const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);
-    const displayName = billingAccountNameLabel(account.status?.displayName, t);
+    const displayName = account.status?.displayName ?? '';
     const accountLabel = account.status?.accountNumber
       ? `${displayName} (${account.status.accountNumber})`
       : displayName;
@@ -92,7 +92,7 @@ export const refetchBillingLists = async (
   }
   return {
     ok: true as const,
-    accounts: accountsResult.data?.items ?? [],
+    accounts: validBillingAccounts(accountsResult.data?.items ?? []),
     assignments: assignmentsResult.data?.items ?? [],
   };
 };

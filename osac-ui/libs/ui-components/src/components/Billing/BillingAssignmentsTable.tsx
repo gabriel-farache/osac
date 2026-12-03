@@ -13,7 +13,6 @@ import { TENANTS_LIST_PATH } from '../Tenant/routes';
 
 interface BillingAssignmentsTableProps {
   assignments: TenantBillingAssignment[];
-  accountNames: ReadonlyMap<string, string>;
   accountsById: ReadonlyMap<string, BillingAccount>;
   tenantNames: ReadonlyMap<string, string>;
   onReassign: (assignment: TenantBillingAssignment) => void;
@@ -21,7 +20,6 @@ interface BillingAssignmentsTableProps {
 
 const BillingAssignmentsTable = ({
   assignments,
-  accountNames,
   accountsById,
   tenantNames,
   onReassign,
@@ -69,7 +67,9 @@ const BillingAssignmentsTable = ({
                   '—'
                 )}
               </Td>
-              <Td dataLabel={columns.account}>{accountNames.get(accountId) || '—'}</Td>
+              <Td dataLabel={columns.account}>
+                {accountsById.get(accountId)?.status?.displayName || '—'}
+              </Td>
               <Td dataLabel={columns.accountNumber}>
                 {accountsById.get(accountId)?.status?.accountNumber || '—'}
               </Td>

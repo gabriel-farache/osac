@@ -108,41 +108,20 @@ describe('billingAccountSelectOptions', () => {
     ]);
   });
 
-  it('labels an account without a display name explicitly and keeps its availability text', () => {
-    const unnamed = create(BillingAccountSchema, {
+  it('labels options with the account number and never with the external ID', () => {
+    const numbered = create(BillingAccountSchema, {
       id: 'account-e',
       status: {
+        displayName: 'Named account',
         state: BillingAccountState.ACTIVE,
         accountNumber: 'ACC-123',
         externalBillingAccountId: 'external-id-not-for-labels',
       },
     });
-    const unnamedInactive = create(BillingAccountSchema, {
-      id: 'account-f',
-      status: { state: BillingAccountState.INACTIVE, accountNumber: 'ACC-456' },
-    });
 
-    const options = billingAccountSelectOptions([unnamed, unnamedInactive], [], t);
-    expect(options).toEqual([
-      {
-        value: 'account-e',
-        label: 'Name not provided by provider (ACC-123)',
-        description: undefined,
-        isDisabled: false,
-      },
-      {
-        value: 'account-f',
-        label: 'Name not provided by provider (ACC-456) — Billing account inactive',
-        description: 'Billing account inactive',
-        isDisabled: true,
-      },
-    ]);
-
-    const labels = options.map((option) => option.label);
-    expect(new Set(labels).size).toBe(2);
-    expect(labels.join(' ')).not.toContain('account-e');
-    expect(labels.join(' ')).not.toContain('account-f');
-    expect(labels.join(' ')).not.toContain('external-id-not-for-labels');
+    const [option] = billingAccountSelectOptions([numbered], [], t);
+    expect(option.label).toBe('Named account (ACC-123)');
+    expect(option.label).not.toContain('external-id-not-for-labels');
   });
 });
 

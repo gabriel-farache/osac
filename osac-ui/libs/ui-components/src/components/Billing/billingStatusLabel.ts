@@ -3,17 +3,16 @@ import type { TFunction } from 'i18next';
 import { BillingAccountState, TenantBillingAssignmentConnectionState } from '@osac/types/private';
 
 import {
-  billingAccountAvailabilityLabel,
+  billingAccountStateLabel,
   tenantBillingAssignmentStateLabel,
 } from '../../api/v1/billing-account';
 import type { StatusLabelProps } from '../Resource/ResourceStatusLabel';
 
 export const billingAccountStatusLabel = (
   state: BillingAccountState | undefined,
-  alreadyLinked: boolean,
   t: TFunction,
 ): StatusLabelProps => {
-  const text = billingAccountAvailabilityLabel(state, alreadyLinked, t) ?? t('Active');
+  const text = billingAccountStateLabel(state, t);
   switch (state) {
     case BillingAccountState.ACTIVE:
       return { status: 'ready', text };

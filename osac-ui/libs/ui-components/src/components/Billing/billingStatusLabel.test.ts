@@ -9,14 +9,12 @@ const t = ((key: string) => key) as TFunction;
 
 describe('billingAccountStatusLabel', () => {
   it.each([
-    [BillingAccountState.ACTIVE, false, 'ready', 'Active'],
-    [BillingAccountState.ACTIVE, true, 'ready', 'Already linked'],
-    [BillingAccountState.INACTIVE, false, 'failed', 'Billing account inactive'],
-    [BillingAccountState.INACTIVE, true, 'failed', 'Billing account inactive'],
-    [BillingAccountState.UNKNOWN, false, 'unspecified', 'Billing account state unknown'],
-    [undefined, false, 'unspecified', 'Billing account state unknown'],
-  ])('maps state %s (linked: %s) to %s with text "%s"', (state, linked, status, text) => {
-    expect(billingAccountStatusLabel(state, linked, t)).toEqual({ status, text });
+    [BillingAccountState.ACTIVE, 'ready', 'Active'],
+    [BillingAccountState.INACTIVE, 'failed', 'Inactive'],
+    [BillingAccountState.UNKNOWN, 'unspecified', 'Unknown'],
+    [undefined, 'unspecified', 'Unknown'],
+  ])('maps state %s to %s with text "%s"', (state, status, text) => {
+    expect(billingAccountStatusLabel(state, t)).toEqual({ status, text });
   });
 });
 
