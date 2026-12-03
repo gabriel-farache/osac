@@ -13,6 +13,7 @@ import {
   useBillingProviderStatus,
   useTenantBillingAssignments,
 } from '../../api/v1/billing';
+import { billingAccountNameLabel } from '../../api/v1/billing-account';
 import { mapBillingConnectError } from '../../api/v1/billing-errors';
 import { billingProviderDisplayName } from '../../api/v1/billing-provider';
 import BillingAccountsSection from '../../components/Billing/BillingAccountsSection';
@@ -72,7 +73,10 @@ export const BillingPage = () => {
   const tenantList = tenants.data?.items ?? [];
   const linkedAccountIds = currentLinkedAccountIds(assignmentList);
   const accountNames = new Map(
-    accountList.map((account) => [account.id, account.status?.displayName ?? '']),
+    accountList.map((account) => [
+      account.id,
+      billingAccountNameLabel(account.status?.displayName, t),
+    ]),
   );
   const accountsById = new Map(accountList.map((account) => [account.id, account]));
   const tenantNames = new Map(

@@ -7,6 +7,9 @@ export const isBillingAccountSelectable = (
   alreadyLinked: boolean,
 ): boolean => state === BillingAccountState.ACTIVE && !alreadyLinked;
 
+export const billingAccountNameLabel = (displayName: string | undefined, t: TFunction): string =>
+  displayName || t('Name not provided by provider');
+
 export const billingAccountAvailabilityLabel = (
   state: BillingAccountState | undefined,
   alreadyLinked: boolean,

@@ -11,6 +11,7 @@ import {
 
 import {
   billingAccountAvailabilityLabel,
+  billingAccountNameLabel,
   isBillingAccountSelectable,
 } from '../../api/v1/billing-account';
 import { type SafeBillingError, mapBillingConnectError } from '../../api/v1/billing-errors';
@@ -37,7 +38,7 @@ export const billingAccountSelectOptions = (
   return accounts.map((account) => {
     const alreadyLinked = linkedAccountIds.has(account.id);
     const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);
-    const displayName = account.status?.displayName || account.id;
+    const displayName = billingAccountNameLabel(account.status?.displayName, t);
     return {
       value: account.id,
       label: availability ? `${displayName} — ${availability}` : displayName,

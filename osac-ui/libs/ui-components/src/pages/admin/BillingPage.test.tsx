@@ -238,6 +238,20 @@ const expectNoBillingData = () => {
   );
 };
 
+const countExternalId = (text: string | null | undefined) =>
+  (text ?? '').split(EXTERNAL_ID).length - 1;
+
+const expectExternalIdOnlyIn = (...scopes: HTMLElement[]) => {
+  expect(countExternalId(document.body.textContent)).toBe(
+    scopes.reduce((count, scope) => count + countExternalId(scope.textContent), 0),
+  );
+};
+
+const accountsTable = () => screen.getByRole('grid', { name: 'Billing accounts', hidden: true });
+
+const remediationPanel = () =>
+  screen.getByRole('region', { name: 'Billing assignment remediation' });
+
 describe('BillingPage', () => {
   it('renders the provider intro, the balance notice, and summary counts when billing is available', async () => {
     renderBillingPage();
@@ -288,6 +302,51 @@ describe('BillingPage', () => {
     const table = await screen.findByRole('grid', { name: 'Billing accounts' });
     expect(within(table).getByRole('cell', { name: 'Not provided' })).toBeInTheDocument();
     expect(within(table).getByRole('cell', { name: 'USD' })).toBeInTheDocument();
+  });
+
+  it('shows the external billing account ID in the accounts table, or a dash when none is stored', async () => {
+    renderBillingPage();
+
+    const table = await screen.findByRole('grid', { name: 'Billing accounts' });
+    expect(within(table).getByRole('columnheader', { name: 'External ID' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: EXTERNAL_ID })).toBeInTheDocument();
+    expect(within(table).getAllByRole('cell', { name: '—' })).toHaveLength(4);
+  });
+
+  it('labels an account without a provider name explicitly in the table and account options', async () => {
+    const user = userEvent.setup();
+    renderBillingPage({
+      onBillingAccountsList: () => ({
+        items: [
+          ...accounts,
+          create(BillingAccountSchema, {
+            id: 'acct-unnamed',
+            status: { baseCurrency: 'USD', state: BillingAccountState.ACTIVE },
+          }),
+          create(BillingAccountSchema, {
+            id: 'acct-unnamed-inactive',
+            status: { state: BillingAccountState.INACTIVE },
+          }),
+        ],
+      }),
+    });
+
+    const table = await screen.findByRole('grid', { name: 'Billing accounts' });
+    const unnamedNames = within(table).getAllByText('Name not provided by provider');
+    expect(unnamedNames).toHaveLength(2);
+    unnamedNames.forEach((name) => expect(name).toHaveClass('pf-v6-u-text-color-subtle'));
+
+    await openAssignDialog(user);
+    await user.click(screen.getByRole('button', { name: 'Billing account' }));
+    expect(
+      await screen.findByRole('option', { name: 'Name not provided by provider' }),
+    ).not.toHaveAttribute('aria-disabled', 'true');
+    expect(
+      await screen.findByRole('option', {
+        name: /Name not provided by provider.*Billing account inactive/,
+      }),
+    ).toBeDisabled();
+    expectExternalIdOnlyIn(accountsTable());
   });
 
   it('lists linked tenants with assignment state text and effective intervals', async () => {
@@ -444,7 +503,7 @@ describe('BillingPage', () => {
     renderBillingPage();
 
     await screen.findByRole('grid', { name: 'Billing accounts' });
-    expect(document.body.textContent).not.toContain(EXTERNAL_ID);
+    expectExternalIdOnlyIn(accountsTable());
     expectNoBillingData();
   });
 
@@ -536,7 +595,7 @@ describe('BillingPage', () => {
 
     expect(await screen.findByText('Assignment saved: Billing pending')).toBeInTheDocument();
     expect(await screen.findByText(`Reason code: ${PENDING_REASON}`)).toBeInTheDocument();
-    expect(screen.getByText(EXTERNAL_ID)).toBeInTheDocument();
+    expectExternalIdOnlyIn(accountsTable(), remediationPanel());
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
     expect(document.body.textContent).not.toMatch(/provider was updated|provider updated/i);
   });
@@ -640,7 +699,7 @@ describe('BillingPage', () => {
     ).toBeInTheDocument();
     expect(accountLists).toBeGreaterThan(1);
     expect(createCalls).toBe(0);
-    expect(document.body.textContent).not.toContain(EXTERNAL_ID);
+    expectExternalIdOnlyIn(accountsTable());
   });
 
   it('shows only the PENDING reason prefix and its remediation ID, then re-submits the same assignment', async () => {
@@ -680,7 +739,7 @@ describe('BillingPage', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('External billing account ID')).toBeInTheDocument();
-    expect(screen.getByText(EXTERNAL_ID)).toBeInTheDocument();
+    expectExternalIdOnlyIn(accountsTable(), remediationPanel());
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
     expect(document.body.textContent).not.toMatch(/provider was updated|provider updated/i);
 
@@ -695,7 +754,7 @@ describe('BillingPage', () => {
     expect(updateRequest?.object?.metadata?.tenant).toBe('tenant-b');
     expect(updateRequest?.object?.spec?.billingAccount?.id).toBe('acct-pending');
     expect(updateRequest?.updateMask?.paths).toEqual(['spec.billing_account']);
-    await waitFor(() => expect(document.body.textContent).not.toContain(EXTERNAL_ID));
+    await waitFor(() => expectExternalIdOnlyIn(accountsTable()));
   });
 
   it('shows a safe conflict when re-submission detects a provider value mismatch', async () => {
@@ -712,7 +771,7 @@ describe('BillingPage', () => {
       },
     });
 
-    await screen.findByText(EXTERNAL_ID);
+    await screen.findByRole('region', { name: 'Billing assignment remediation' });
     await user.click(screen.getByRole('button', { name: 'Re-submit assignment' }));
 
     expect(
@@ -723,7 +782,7 @@ describe('BillingPage', () => {
     expect(errorText.closest('[data-ouia-component-type="PF6/Alert"]')?.textContent).not.toContain(
       EXTERNAL_ID,
     );
-    expect(document.body.textContent).toContain(EXTERNAL_ID);
+    expectExternalIdOnlyIn(accountsTable(), remediationPanel());
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
   });
 
@@ -754,7 +813,7 @@ describe('BillingPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(CONFLICT_COPY)).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-    expect(document.body.textContent).not.toContain(EXTERNAL_ID);
+    expectExternalIdOnlyIn(accountsTable());
     expect(accountLists).toBeGreaterThan(1);
     expect(assignmentLists).toBeGreaterThan(1);
   });
@@ -776,7 +835,7 @@ describe('BillingPage', () => {
       expect(await screen.findByText(`Reason code: ${reason}`)).toBeInTheDocument();
       expect(screen.getByText(AMBIGUOUS_COPY)).toBeInTheDocument();
       expect(screen.queryByText(CONFLICT_COPY)).not.toBeInTheDocument();
-      expect(document.body.textContent).not.toContain(EXTERNAL_ID);
+      expectExternalIdOnlyIn(accountsTable());
       expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
     },
   );
@@ -815,7 +874,7 @@ describe('BillingPage', () => {
         ),
       ).toBeInTheDocument();
       expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-      expect(document.body.textContent).not.toContain(EXTERNAL_ID);
+      expectExternalIdOnlyIn(accountsTable());
       expect(calls.accounts).toBeGreaterThan(1);
       expect(calls.assignments).toBeGreaterThan(1);
     },
@@ -893,7 +952,7 @@ describe('BillingPage', () => {
     expect(calls.accounts).toBeGreaterThan(1);
     expect(calls.assignments).toBeGreaterThan(1);
     expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-    expect(document.body.textContent).not.toContain(EXTERNAL_ID);
+    expectExternalIdOnlyIn(accountsTable());
   });
 
   it.each([
@@ -925,7 +984,7 @@ describe('BillingPage', () => {
 
       expect(await screen.findByText(message)).toBeInTheDocument();
       expect(document.body.textContent).not.toContain(RAW_PROVIDER_TEXT);
-      expect(document.body.textContent).not.toContain(EXTERNAL_ID);
+      expectExternalIdOnlyIn(accountsTable());
     },
   );
 

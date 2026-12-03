@@ -108,14 +108,29 @@ describe('billingAccountSelectOptions', () => {
     ]);
   });
 
-  it('uses the account ID as the label when the account has no display name', () => {
+  it('labels an account without a display name explicitly and keeps its availability text', () => {
     const unnamed = create(BillingAccountSchema, {
       id: 'account-e',
       status: { state: BillingAccountState.ACTIVE },
     });
+    const unnamedInactive = create(BillingAccountSchema, {
+      id: 'account-f',
+      status: { state: BillingAccountState.INACTIVE },
+    });
 
-    expect(billingAccountSelectOptions([unnamed], [], t)).toEqual([
-      { value: 'account-e', label: 'account-e', description: undefined, isDisabled: false },
+    expect(billingAccountSelectOptions([unnamed, unnamedInactive], [], t)).toEqual([
+      {
+        value: 'account-e',
+        label: 'Name not provided by provider',
+        description: undefined,
+        isDisabled: false,
+      },
+      {
+        value: 'account-f',
+        label: 'Name not provided by provider — Billing account inactive',
+        description: 'Billing account inactive',
+        isDisabled: true,
+      },
     ]);
   });
 });

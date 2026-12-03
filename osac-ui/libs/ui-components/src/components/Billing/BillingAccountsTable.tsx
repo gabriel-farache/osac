@@ -16,6 +16,7 @@ const BillingAccountsTable = ({ accounts, linkedAccountIds }: BillingAccountsTab
   const { t } = useTranslation();
   const columns = {
     account: t('Billing account'),
+    externalId: t('External ID'),
     status: t('Status'),
     currency: t('Base currency'),
     observed: t('Status observed at'),
@@ -26,6 +27,7 @@ const BillingAccountsTable = ({ accounts, linkedAccountIds }: BillingAccountsTab
       <Thead>
         <Tr>
           <Th>{columns.account}</Th>
+          <Th>{columns.externalId}</Th>
           <Th>{columns.status}</Th>
           <Th>{columns.currency}</Th>
           <Th>{columns.observed}</Th>
@@ -34,7 +36,16 @@ const BillingAccountsTable = ({ accounts, linkedAccountIds }: BillingAccountsTab
       <Tbody>
         {accounts.map((account) => (
           <Tr key={account.id}>
-            <Td dataLabel={columns.account}>{account.status?.displayName || '—'}</Td>
+            <Td dataLabel={columns.account}>
+              {account.status?.displayName || (
+                <span className="pf-v6-u-text-color-subtle">
+                  {t('Name not provided by provider')}
+                </span>
+              )}
+            </Td>
+            <Td dataLabel={columns.externalId}>
+              {account.status?.externalBillingAccountId || '—'}
+            </Td>
             <Td dataLabel={columns.status}>
               <ResourceStatusLabel
                 {...billingAccountStatusLabel(
