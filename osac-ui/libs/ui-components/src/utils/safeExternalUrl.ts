@@ -1,7 +1,4 @@
-export const toSafeExternalUrl = (
-  raw?: string,
-  requiredProtocol?: 'http:' | 'https:',
-): string | null => {
+export const toSafeExternalUrl = (raw?: string): string | null => {
   if (!raw) {
     return null;
   }
@@ -13,14 +10,7 @@ export const toSafeExternalUrl = (
 
   try {
     const parsed = new URL(trimmed);
-    if (
-      requiredProtocol
-        ? parsed.protocol !== requiredProtocol
-        : parsed.protocol !== 'http:' && parsed.protocol !== 'https:'
-    ) {
-      return null;
-    }
-    if (!parsed.hostname) {
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return null;
     }
     if (parsed.username || parsed.password) {

@@ -36,12 +36,11 @@ const observed = timestampFromDate(new Date('2026-11-01T10:00:00Z'));
 const assignedFrom = timestampFromDate(new Date('2026-10-01T00:00:00Z'));
 const assignedTo = timestampFromDate(new Date('2026-10-15T00:00:00Z'));
 
-const providerStatus = (state: BillingProviderState, providerKey = 'm360', consoleUrl?: string) =>
+const providerStatus = (state: BillingProviderState, providerKey = 'm360') =>
   create(BillingProviderStatusSchema, {
     state,
     providerKey,
     message: RAW_PROVIDER_TEXT,
-    consoleUrl,
   });
 
 const accounts = [
@@ -196,11 +195,7 @@ const renderBillingPage = (
         calls.status += 1;
         return (
           overrides.onBillingProviderStatusGet?.() ?? {
-            object: providerStatus(
-              BillingProviderState.AVAILABLE,
-              'm360',
-              'https://billing.example.com/accounts',
-            ),
+            object: providerStatus(BillingProviderState.AVAILABLE),
           }
         );
       },
@@ -272,31 +267,6 @@ const remediationPanel = () =>
   screen.getByRole('region', { name: 'Billing assignment remediation' });
 
 describe('BillingPage', () => {
-  it('renders the safe provider console link in the page header', async () => {
-    renderBillingPage();
-
-    const link = await screen.findByRole('link', {
-      name: 'Open M360 (opens in a new tab)',
-    });
-    expect(link).toHaveAttribute('href', 'https://billing.example.com/accounts');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-  });
-
-  it.each([
-    ['missing', undefined],
-    ['unsafe', 'javascript:alert(1)'],
-  ])('does not render a %s provider console URL', async (_description, consoleUrl) => {
-    renderBillingPage({
-      onBillingProviderStatusGet: () => ({
-        object: providerStatus(BillingProviderState.AVAILABLE, 'm360', consoleUrl),
-      }),
-    });
-
-    await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
-    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
-  });
-
   it('renders the provider intro, the balance notice, and summary counts when billing is available', async () => {
     renderBillingPage();
 
@@ -518,7 +488,6 @@ describe('BillingPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('grid')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
     expect(calls.status).toBe(1);
     expect(calls.accounts).toBe(0);
     expect(calls.assignments).toBe(0);
@@ -528,17 +497,12 @@ describe('BillingPage', () => {
   it('shows a provider warning without the raw provider message when the provider is unavailable', async () => {
     renderBillingPage({
       onBillingProviderStatusGet: () => ({
-        object: providerStatus(
-          BillingProviderState.UNAVAILABLE,
-          'm360',
-          'https://billing.example.com/accounts',
-        ),
+        object: providerStatus(BillingProviderState.UNAVAILABLE),
       }),
     });
 
     expect(await screen.findByText('Billing provider unavailable')).toBeInTheDocument();
     expect(screen.queryByText(RAW_PROVIDER_TEXT)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
   });
 
   it('shows an empty state when no accounts are discovered', async () => {
@@ -566,7 +530,6 @@ describe('BillingPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Reason code: BILLING_PROVIDER_UNAVAILABLE')).toBeInTheDocument();
     expect(screen.queryByText(RAW_PROVIDER_TEXT)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
   });
 
   it('uses a generic explanation and no code for unlisted failures', async () => {
@@ -596,7 +559,6 @@ describe('BillingPage', () => {
       await screen.findByRole('heading', { name: 'Could not check billing status' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(RAW_PROVIDER_TEXT)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Open M360/ })).not.toBeInTheDocument();
   });
 
   it('shows the unauthorized state when the server denies billing access', async () => {

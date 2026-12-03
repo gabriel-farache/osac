@@ -225,7 +225,6 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
             mode={billingStepMode}
             providerKey={billingStatus.data?.providerKey}
             providerName={providerName}
-            consoleUrl={billingStatus.data?.consoleUrl}
           />
         )}
       </WizardStep>

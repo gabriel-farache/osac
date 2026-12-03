@@ -21,7 +21,6 @@ import BillingAssignmentDialog from '../../components/Billing/BillingAssignmentD
 import BillingAssignmentErrorAlert from '../../components/Billing/BillingAssignmentErrorAlert';
 import BillingErrorState from '../../components/Billing/BillingErrorState';
 import BillingLinkedTenantsSection from '../../components/Billing/BillingLinkedTenantsSection';
-import BillingProviderConsoleLink from '../../components/Billing/BillingProviderConsoleLink';
 import BillingProviderUnavailableAlert from '../../components/Billing/BillingProviderUnavailableAlert';
 import BillingSummaryCards from '../../components/Billing/BillingSummaryCards';
 import { useBillingAssignmentActions } from '../../components/Billing/useBillingAssignmentActions';
@@ -88,21 +87,6 @@ export const BillingPage = () => {
   const operationErrorAlert = operationError ? (
     <BillingAssignmentErrorAlert error={operationError} />
   ) : undefined;
-  const hasPageError = Boolean(
-    status.error || accounts.error || assignments.error || tenants.error || operationError,
-  );
-  const providerConsoleLink =
-    billingConfigured &&
-    providerStatus?.state !== BillingProviderState.UNAVAILABLE &&
-    !hasPageError &&
-    providerStatus?.providerKey ? (
-      <BillingProviderConsoleLink
-        providerKey={providerStatus.providerKey}
-        consoleUrl={providerStatus.consoleUrl}
-        variant="primary"
-      />
-    ) : undefined;
-
   const renderBody = () => {
     if (status.isLoading) {
       return <ListPageBody isLoading />;
@@ -187,7 +171,6 @@ export const BillingPage = () => {
               )
             : undefined
         }
-        actions={providerConsoleLink}
       >
         {renderBody()}
       </ListPage>
