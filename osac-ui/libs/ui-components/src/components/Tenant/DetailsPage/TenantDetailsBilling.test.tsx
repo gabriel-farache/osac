@@ -99,7 +99,10 @@ const assignments = [
 const tenants = [
   create(TenantSchema, {
     id: 'tenant-connected',
-    metadata: { name: 'connected-tenant' },
+    metadata: {
+      name: 'connected-tenant',
+      creationTimestamp: timestampFromDate(new Date('2026-06-18T13:00:00Z')),
+    },
     spec: { domains: ['connected.example.com'], externalBillingId: LEGACY_ID },
   }),
   create(TenantSchema, {
@@ -184,6 +187,7 @@ const renderDetails = (
   const view = renderWithProviders(
     <Routes>
       <Route path="/admin/tenants/:id" element={<TenantDetailsPage />} />
+      <Route path="/admin/tenants/:id/edit" element={<h1>Edit tenant route</h1>} />
     </Routes>,
     { transport, routerEntries: [tenantDetailsPath(tenantId)] },
   );
@@ -212,6 +216,56 @@ const billingRpcNames = (rpcSpy: ReturnType<typeof renderDetails>['rpcSpy']) =>
 const countOccurrences = (text: string, needle: string) => text.split(needle).length - 1;
 
 describe('TenantDetailsPage billing', () => {
+  it('groups tenant status, domains, registered time, and billing under Overview', async () => {
+    renderDetails('tenant-connected');
+
+    const overview = await screen.findByRole('region', { name: 'Overview' });
+
+    expect(within(overview).getByText('Status')).toBeInTheDocument();
+    expect(within(overview).getByText('Unspecified')).toBeInTheDocument();
+    expect(within(overview).getByText('Domains')).toBeInTheDocument();
+    expect(within(overview).getByText('connected.example.com')).toBeInTheDocument();
+    expect(within(overview).getByText('Registered')).toBeInTheDocument();
+    expect(
+      within(overview)
+        .getAllByRole('time')
+        .map((timestamp) => timestamp.getAttribute('datetime')),
+    ).toContain('2026-06-18T13:00:00.000Z');
+    expect(within(overview).getByText('Billing')).toBeInTheDocument();
+    expect(within(overview).getByText(CONNECTED_LABEL)).toBeInTheDocument();
+  });
+
+  it('opens the Actions menu with Edit and Remove and keeps the removal confirmation', async () => {
+    const user = userEvent.setup();
+    renderDetails('tenant-connected');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions' }));
+
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Remove' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.click(screen.getByRole('menuitem', { name: 'Remove' }));
+
+    expect(await screen.findByText('Delete connected-tenant?')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'This permanently deletes the tenant and all its resources. This action cannot be undone.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('navigates to the tenant edit route from the Actions menu', async () => {
+    const user = userEvent.setup();
+    renderDetails('tenant-connected');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+
+    expect(await screen.findByRole('heading', { name: 'Edit tenant route' })).toBeInTheDocument();
+  });
+
   it('shows the connected account and its interval without the external ID', async () => {
     const { calls, rpcSpy } = renderDetails('tenant-connected');
 

@@ -1,8 +1,4 @@
 import {
-  Card,
-  CardBody,
-  CardHeader,
-  CardTitle,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -17,6 +13,7 @@ import {
   PageSection,
   Stack,
   StackItem,
+  Title,
 } from '@patternfly/react-core';
 
 import type { Tenant } from '@osac/types/private';
@@ -64,7 +61,6 @@ const TenantDetailsPageContent = ({
                 <ResourceDetailHeader
                   parents={[{ to: TENANTS_LIST_PATH, label: t('Tenants') }]}
                   resourceName={tenant.metadata?.name ?? tenant.id}
-                  titleAddon={<TenantStatusLabel state={tenant.status?.state} />}
                 />
               </FlexItem>
               <FlexItem>
@@ -79,54 +75,71 @@ const TenantDetailsPageContent = ({
       </PageSection>
 
       <PageSection hasBodyWrapper={false}>
-        {billingCreationWarning && (
-          <TenantBillingCreationWarning warning={billingCreationWarning} />
-        )}
-        <Grid hasGutter>
-          <GridItem md={6}>
-            <Card isFullHeight>
-              <CardHeader>
-                <CardTitle>{t('Tenant details')}</CardTitle>
-              </CardHeader>
-              <CardBody>
-                <DescriptionList isCompact aria-label={t('Tenant details')}>
-                  <DescriptionListGroup>
-                    <DescriptionListTerm>{t('Domains')}</DescriptionListTerm>
-                    <DescriptionListDescription>
-                      {tenant.spec?.domains?.length ? (
-                        <List isPlain>
-                          {tenant.spec.domains.map((domain, index) => (
-                            <ListItem key={`${domain}-${index}`}>{domain}</ListItem>
-                          ))}
-                        </List>
-                      ) : (
-                        displayValue()
-                      )}
-                    </DescriptionListDescription>
-                  </DescriptionListGroup>
-                  {showsFreeTextBillingId(tenant.id, billing) && (
+        <section aria-labelledby="tenant-overview-title">
+          <Stack hasGutter>
+            <StackItem>
+              <Title headingLevel="h2" id="tenant-overview-title">
+                {t('Overview')}
+              </Title>
+            </StackItem>
+            {billingCreationWarning && (
+              <StackItem>
+                <TenantBillingCreationWarning warning={billingCreationWarning} />
+              </StackItem>
+            )}
+            <StackItem>
+              <Grid hasGutter>
+                <GridItem md={6}>
+                  <DescriptionList isCompact aria-label={t('Tenant details')}>
                     <DescriptionListGroup>
-                      <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
+                      <DescriptionListTerm>{t('Status')}</DescriptionListTerm>
                       <DescriptionListDescription>
-                        {displayValue(tenant.spec?.externalBillingId)}
+                        <TenantStatusLabel state={tenant.status?.state} />
                       </DescriptionListDescription>
                     </DescriptionListGroup>
-                  )}
-                  <DescriptionListGroup>
-                    <DescriptionListTerm>{t('Registered')}</DescriptionListTerm>
-                    <DescriptionListDescription>
-                      <Timestamp value={tenant.metadata?.creationTimestamp} />
-                    </DescriptionListDescription>
-                  </DescriptionListGroup>
-                </DescriptionList>
-              </CardBody>
-            </Card>
-          </GridItem>
-          {billing.configured && (
-            <GridItem md={6}>
-              <TenantBillingCard tenant={tenant} billing={billing} />
-            </GridItem>
-          )}
+                    <DescriptionListGroup>
+                      <DescriptionListTerm>{t('Domains')}</DescriptionListTerm>
+                      <DescriptionListDescription>
+                        {tenant.spec?.domains?.length ? (
+                          <List isPlain>
+                            {tenant.spec.domains.map((domain, index) => (
+                              <ListItem key={`${domain}-${index}`}>{domain}</ListItem>
+                            ))}
+                          </List>
+                        ) : (
+                          displayValue()
+                        )}
+                      </DescriptionListDescription>
+                    </DescriptionListGroup>
+                    {showsFreeTextBillingId(tenant.id, billing) && (
+                      <DescriptionListGroup>
+                        <DescriptionListTerm>{t('External billing ID')}</DescriptionListTerm>
+                        <DescriptionListDescription>
+                          {displayValue(tenant.spec?.externalBillingId)}
+                        </DescriptionListDescription>
+                      </DescriptionListGroup>
+                    )}
+                    <DescriptionListGroup>
+                      <DescriptionListTerm>{t('Registered')}</DescriptionListTerm>
+                      <DescriptionListDescription>
+                        <Timestamp value={tenant.metadata?.creationTimestamp} />
+                      </DescriptionListDescription>
+                    </DescriptionListGroup>
+                  </DescriptionList>
+                </GridItem>
+                {billing.configured && (
+                  <GridItem md={6}>
+                    <TenantBillingCard tenant={tenant} billing={billing} />
+                  </GridItem>
+                )}
+              </Grid>
+            </StackItem>
+          </Stack>
+        </section>
+      </PageSection>
+
+      <PageSection hasBodyWrapper={false}>
+        <Grid hasGutter>
           <GridItem md={6}>
             <TenantCredentialsCard secretId={tenant.spec?.breakGlassCredentialsSecret?.id} />
           </GridItem>
