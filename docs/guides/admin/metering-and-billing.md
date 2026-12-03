@@ -201,6 +201,20 @@ the copied value. The field is absent when the tenant has no id. Treat the value
 as a routing label, a value the billing system uses to route the charge. Events
 already published keep the value they carried.
 
+### Provider account number
+
+The admin Billing page shows the provider's account number for a discovered
+account when the provider supplies one. The number is display-only. Metering
+and the billing adapters do not use it.
+
+The billing design, [OSAC-3784](https://redhat.atlassian.net/browse/OSAC-3784),
+as amended by
+[enhancement-proposals#560](https://github.com/osac-project/enhancement-proposals/pull/560),
+keeps provider-native references out of OSAC's API responses. The account
+number is an explicit, optional addition for administrators. It is the
+provider's display number, not the provider account reference or external id
+that OSAC uses in provider calls, and it is not exposed to tenant users.
+
 ## Worked example
 
 The `billing-reader` example is a Go program. It reads the heartbeat topics,
