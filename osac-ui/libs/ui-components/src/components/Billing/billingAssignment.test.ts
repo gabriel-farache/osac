@@ -1,5 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -13,9 +14,12 @@ import {
   assignmentNameForTenant,
   assignmentSelectionError,
   assignmentUpdateObject,
+  billingAccountSelectOptions,
   hasPendingRemediation,
   isCurrentAssignment,
 } from './billingAssignment';
+
+const t = ((key: string) => key) as TFunction;
 
 const RFC1123_LABEL = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 
@@ -67,6 +71,52 @@ describe('assignmentNameForTenant', () => {
   it('falls back to a valid label when the tenant ID has no usable characters', () => {
     expect(assignmentNameForTenant('---')).toBe('billing-tenant');
     expect(assignmentNameForTenant('')).toBe('billing-tenant');
+  });
+});
+
+describe('billingAccountSelectOptions', () => {
+  it('labels each account with its availability and disables accounts that cannot be selected', () => {
+    const accounts = [
+      account('account-a'),
+      account('account-b'),
+      account('account-c', BillingAccountState.INACTIVE),
+      account('account-d', BillingAccountState.UNKNOWN),
+    ];
+
+    expect(
+      billingAccountSelectOptions(accounts, [assignment('x', 'tenant-b', 'account-b')], t),
+    ).toEqual([
+      { value: 'account-a', label: 'account-a', description: undefined, isDisabled: false },
+      {
+        value: 'account-b',
+        label: 'account-b — Already linked',
+        description: 'Already linked',
+        isDisabled: true,
+      },
+      {
+        value: 'account-c',
+        label: 'account-c — Billing account inactive',
+        description: 'Billing account inactive',
+        isDisabled: true,
+      },
+      {
+        value: 'account-d',
+        label: 'account-d — Billing account state unknown',
+        description: 'Billing account state unknown',
+        isDisabled: true,
+      },
+    ]);
+  });
+
+  it('uses the account ID as the label when the account has no display name', () => {
+    const unnamed = create(BillingAccountSchema, {
+      id: 'account-e',
+      status: { state: BillingAccountState.ACTIVE },
+    });
+
+    expect(billingAccountSelectOptions([unnamed], [], t)).toEqual([
+      { value: 'account-e', label: 'account-e', description: undefined, isDisabled: false },
+    ]);
   });
 });
 

@@ -4,25 +4,22 @@ import {
   Content,
   EmptyState,
   EmptyStateBody,
-  FormGroup,
   Stack,
   StackItem,
-  TextInput,
 } from '@patternfly/react-core';
 import { useFormikContext } from 'formik';
 
 import type { BillingAccount, Tenant, TenantBillingAssignment } from '@osac/types/private';
 
-import { currentLinkedAccountIds, isCurrentAssignment } from './billingAssignment';
-import {
-  billingAccountAvailabilityLabel,
-  isBillingAccountSelectable,
-} from '../../api/v1/billing-account';
+import { billingAccountSelectOptions, isCurrentAssignment } from './billingAssignment';
 import { useTranslation } from '../../hooks/useTranslation';
+import TextField from '../Form/base/TextField';
 import OsacForm from '../Form/OsacForm';
 import { SelectField } from '../Form/SelectField';
 
 const RESERVED_TENANT_IDS = ['shared', 'system'];
+// The dialog's modal hides elements appended to document.body, which would hide an open menu.
+const DIALOG_SELECT_POPPER_PROPS = { appendTo: 'inline' } as const;
 
 export interface BillingAssignmentFormValues {
   tenantId: string;
@@ -56,7 +53,6 @@ const BillingAssignmentFields = ({
   const { t } = useTranslation();
   const { values, setFieldValue } = useFormikContext<BillingAssignmentFormValues>();
   const currentAssignments = assignments.filter(isCurrentAssignment);
-  const linkedAccountIds = currentLinkedAccountIds(assignments);
   const linkedTenantIds = new Set(
     currentAssignments.map((assignment) => assignment.metadata?.tenant ?? ''),
   );
@@ -75,17 +71,7 @@ const BillingAssignmentFields = ({
     }
   }, [availableTenants, setFieldValue, values.tenantId]);
 
-  const accountOptions = accounts.map((account) => {
-    const alreadyLinked = linkedAccountIds.has(account.id);
-    const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);
-    const displayName = account.status?.displayName || account.id;
-    return {
-      value: account.id,
-      label: availability ? `${displayName} — ${availability}` : displayName,
-      description: availability,
-      isDisabled: !isBillingAccountSelectable(account.status?.state, alreadyLinked),
-    };
-  });
+  const accountOptions = billingAccountSelectOptions(accounts, assignments, t);
 
   const tenantOptions = availableTenants.map((tenant) => {
     const alreadyLinked = linkedTenantIds.has(tenant.id);
@@ -110,15 +96,12 @@ const BillingAssignmentFields = ({
         </StackItem>
         {mode === 'assign' && !fixedTenantId && (
           <StackItem>
-            <FormGroup label={t('Search tenants')} fieldId="billing-tenant-search">
-              <TextInput
-                id="billing-tenant-search"
-                value={values.tenantSearch}
-                onChange={(_event, value) => void setFieldValue('tenantSearch', value)}
-                placeholder={t('Search by tenant name or ID')}
-                aria-label={t('Search tenants')}
-              />
-            </FormGroup>
+            <TextField
+              name="tenantSearch"
+              label={t('Search tenants')}
+              fieldId="billing-tenant-search"
+              placeholder={t('Search by tenant name or ID')}
+            />
             {tenantsError ? (
               <Alert
                 variant="danger"
@@ -146,6 +129,7 @@ const BillingAssignmentFields = ({
                 options={tenantOptions}
                 isRequired
                 placeholder={t('Select a tenant')}
+                popperProps={DIALOG_SELECT_POPPER_PROPS}
               />
             )}
           </StackItem>
@@ -160,6 +144,7 @@ const BillingAssignmentFields = ({
             isLoading={accountsLoading}
             isDisabled={accountsError}
             placeholder={t('Select a billing account')}
+            popperProps={DIALOG_SELECT_POPPER_PROPS}
           />
         </StackItem>
         {accountsError && (

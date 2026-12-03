@@ -1,12 +1,8 @@
 import {
-  Alert,
-  Button,
   Card,
   CardBody,
   CardHeader,
   Content,
-  EmptyState,
-  EmptyStateBody,
   FormGroup,
   Grid,
   GridItem,
@@ -21,16 +17,13 @@ import {
 import { useFormikContext } from 'formik';
 
 import { useBillingAccounts, useTenantBillingAssignments } from '../../../../api/v1/billing';
-import {
-  billingAccountAvailabilityLabel,
-  isBillingAccountSelectable,
-} from '../../../../api/v1/billing-account';
 import { useTranslation } from '../../../../hooks/useTranslation';
-import { currentLinkedAccountIds } from '../../../Billing/billingAssignment';
+import { billingAccountSelectOptions } from '../../../Billing/billingAssignment';
 import TextField from '../../../Form/base/TextField';
 import OsacForm from '../../../Form/OsacForm';
-import { SelectField } from '../../../Form/SelectField';
 import { TenantValues } from '../values';
+import BillingStepStatusAlert from './BillingStepStatusAlert';
+import LinkBillingAccountFields from './LinkBillingAccountFields';
 
 export type TenantBillingStepMode =
   | 'legacy'
@@ -104,18 +97,7 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
   const choices = mode === 'available' ? (['link', 'later'] as const) : (['later'] as const);
   const accounts = accountsQuery.data ?? [];
   const assignments = assignmentsQuery.data ?? [];
-  const linkedAccountIds = currentLinkedAccountIds(assignments);
-  const accountOptions = accounts.map((account) => {
-    const alreadyLinked = linkedAccountIds.has(account.id);
-    const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);
-    const displayName = account.status?.displayName || account.id;
-    return {
-      value: account.id,
-      label: availability ? `${displayName} — ${availability}` : displayName,
-      description: availability,
-      isDisabled: !isBillingAccountSelectable(account.status?.state, alreadyLinked),
-    };
-  });
+  const accountOptions = billingAccountSelectOptions(accounts, assignments, t);
   const isLoading = shouldLoadAccounts && (accountsQuery.isLoading || assignmentsQuery.isLoading);
   const hasLoadError = shouldLoadAccounts && (accountsQuery.isError || assignmentsQuery.isError);
   const isEmpty = shouldLoadAccounts && !isLoading && !hasLoadError && accounts.length === 0;
@@ -129,8 +111,9 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
     void setFieldValue('billingAccountName', selected?.status?.displayName ?? '', false);
   };
 
-  const retryLists = () =>
-    Promise.all([accountsQuery.refetch(), assignmentsQuery.refetch()]).then(() => undefined);
+  const retryLists = () => {
+    void Promise.all([accountsQuery.refetch(), assignmentsQuery.refetch()]);
+  };
 
   return (
     <OsacForm>
@@ -145,29 +128,7 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
           </StackItem>
         ) : (
           <StackItem>
-            <Alert
-              variant="warning"
-              isInline
-              title={
-                mode === 'unavailable'
-                  ? t('Billing provider unavailable')
-                  : mode === 'permission-denied'
-                    ? t('Permission denied')
-                    : t('Billing setup could not be checked')
-              }
-            >
-              {mode === 'unavailable'
-                ? t(
-                    'The billing provider is unavailable. You can register without billing and set it up later.',
-                  )
-                : mode === 'permission-denied'
-                  ? t(
-                      'You do not have permission to check billing setup. You can register without billing and set it up later.',
-                    )
-                  : t(
-                      'Billing setup could not be checked. You can register without billing and set it up later.',
-                    )}
-            </Alert>
+            <BillingStepStatusAlert mode={mode} />
           </StackItem>
         )}
 
@@ -235,54 +196,15 @@ const TenantBillingStep = ({ mode, providerName = '' }: TenantBillingStepProps) 
 
         {mode === 'available' && selectedChoice === 'link' && (
           <StackItem>
-            <Stack hasGutter>
-              <StackItem>
-                <SelectField
-                  name="billingAccountId"
-                  label={t('Billing account')}
-                  fieldId="tenant-billing-account"
-                  options={accountOptions}
-                  isRequired
-                  isDisabled={hasLoadError}
-                  isLoading={isLoading}
-                  placeholder={t('Select a billing account')}
-                  loadingPlaceholder={t('Retrieving {{provider}} billing accounts…', {
-                    provider: providerName,
-                  })}
-                  helperText={t(
-                    'Create the External ID on the billing account in your billing provider first, then link the tenant.',
-                  )}
-                  onSelect={handleAccountSelect}
-                />
-              </StackItem>
-              {hasLoadError && (
-                <StackItem>
-                  <Alert
-                    variant="danger"
-                    isInline
-                    title={t(
-                      'Could not load billing accounts. Try again, or choose Set up billing later.',
-                    )}
-                    actionLinks={
-                      <Button variant="link" onClick={() => void retryLists()}>
-                        {t('Retry')}
-                      </Button>
-                    }
-                  />
-                </StackItem>
-              )}
-              {isEmpty && (
-                <StackItem>
-                  <EmptyState titleText={t('No billing accounts are available')} headingLevel="h3">
-                    <EmptyStateBody>
-                      {t(
-                        'No billing accounts are available. Create an account in the billing provider or choose Set up billing later.',
-                      )}
-                    </EmptyStateBody>
-                  </EmptyState>
-                </StackItem>
-              )}
-            </Stack>
+            <LinkBillingAccountFields
+              options={accountOptions}
+              providerName={providerName}
+              isLoading={isLoading}
+              hasLoadError={hasLoadError}
+              isEmpty={isEmpty}
+              onSelect={handleAccountSelect}
+              onRetry={retryLists}
+            />
           </StackItem>
         )}
       </Stack>

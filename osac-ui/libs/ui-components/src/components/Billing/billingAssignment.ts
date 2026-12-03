@@ -1,4 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
+import type { TFunction } from 'i18next';
 
 import {
   type BillingAccount,
@@ -8,8 +9,12 @@ import {
   type TenantBillingAssignmentSchema,
 } from '@osac/types/private';
 
-import { isBillingAccountSelectable } from '../../api/v1/billing-account';
+import {
+  billingAccountAvailabilityLabel,
+  isBillingAccountSelectable,
+} from '../../api/v1/billing-account';
 import { type SafeBillingError, mapBillingConnectError } from '../../api/v1/billing-errors';
+import type { SelectFieldOption } from '../Form/SelectField';
 
 export const PENDING_REMEDIATION_REASON = 'BILLING_PROVIDER_CORRELATION_WRITE_UNSUPPORTED';
 
@@ -22,6 +27,25 @@ export const currentLinkedAccountIds = (assignments: TenantBillingAssignment[]) 
       .filter(isCurrentAssignment)
       .map((assignment) => assignment.spec?.billingAccount?.id ?? ''),
   );
+
+export const billingAccountSelectOptions = (
+  accounts: BillingAccount[],
+  assignments: TenantBillingAssignment[],
+  t: TFunction,
+): SelectFieldOption[] => {
+  const linkedAccountIds = currentLinkedAccountIds(assignments);
+  return accounts.map((account) => {
+    const alreadyLinked = linkedAccountIds.has(account.id);
+    const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);
+    const displayName = account.status?.displayName || account.id;
+    return {
+      value: account.id,
+      label: availability ? `${displayName} — ${availability}` : displayName,
+      description: availability,
+      isDisabled: !isBillingAccountSelectable(account.status?.state, alreadyLinked),
+    };
+  });
+};
 
 export const hasPendingRemediation = (assignment: TenantBillingAssignment) =>
   assignment.status?.connectionState === TenantBillingAssignmentConnectionState.PENDING &&

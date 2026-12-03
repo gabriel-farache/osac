@@ -560,6 +560,18 @@ describe('BillingPage', () => {
     expect(screen.getByText('Try another tenant name or ID.')).toBeInTheDocument();
   });
 
+  it('matches tenants with a search that has surrounding whitespace', async () => {
+    const user = userEvent.setup();
+    renderBillingPage();
+
+    await openAssignDialog(user);
+    await user.type(screen.getByRole('textbox', { name: 'Search tenants' }), '  New  ');
+    await user.click(screen.getByRole('button', { name: 'Tenant' }));
+
+    expect(await screen.findByRole('option', { name: 'New tenant' })).toBeInTheDocument();
+    expect(screen.queryByText('No tenants match your search')).not.toBeInTheDocument();
+  });
+
   it('revalidates account state immediately before creating an assignment', async () => {
     const user = userEvent.setup();
     let accountLists = 0;
