@@ -134,6 +134,19 @@ describe('buildTenantListFilter', () => {
     );
   });
 
+  it('matches synced tenants needing billing when the ready tenant id set is empty', () => {
+    const billing = makeBilling({
+      configured: true,
+      providerState: BillingProviderState.AVAILABLE,
+      accounts: [account],
+      assignments: [],
+    });
+
+    expect(filter([], ['needs-billing'], '', billing)).toBe(
+      `this.status.state == ${TenantState.SYNCED}`,
+    );
+  });
+
   it('caps billing-assignment ids used in CEL at the API page limit', () => {
     const tenantIds = Array.from(
       { length: 101 },

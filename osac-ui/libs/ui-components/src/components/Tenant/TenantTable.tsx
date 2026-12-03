@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
+import { Stack, StackItem } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
 import type { Tenant } from '@osac/types/private';
 
 import { tenantDetailsPath } from './routes';
 import TenantActionsMenu from './TenantActionsMenu';
-import { tenantBillingFieldLabel } from './tenantBilling';
+import { showsTenantBillingSetupLink, tenantBillingFieldLabel } from './tenantBilling';
 import TenantBillingField from './TenantBillingField';
+import TenantBillingSetupLink from './TenantBillingSetupLink';
 import TenantStatusLabel from './TenantStatusLabel';
 import type { TenantBilling } from './useTenantBilling';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -56,11 +58,20 @@ const TenantTable = ({ tenants, billing }: TenantTableProps) => {
               />
             </Td>
             <Td dataLabel={columnLabels.status}>
-              <TenantStatusLabel
-                tenantId={tenant.id}
-                state={tenant.status?.state}
-                billing={billing}
-              />
+              <Stack>
+                <StackItem>
+                  <TenantStatusLabel
+                    tenantId={tenant.id}
+                    state={tenant.status?.state}
+                    billing={billing}
+                  />
+                </StackItem>
+                {showsTenantBillingSetupLink(tenant.id, billing) ? (
+                  <StackItem>
+                    <TenantBillingSetupLink tenant={tenant} />
+                  </StackItem>
+                ) : null}
+              </Stack>
             </Td>
             <Td dataLabel={columnLabels.primaryDomain}>{tenant.spec?.domains?.[0] ?? '—'}</Td>
             <Td dataLabel={columnLabels.externalBillingId}>

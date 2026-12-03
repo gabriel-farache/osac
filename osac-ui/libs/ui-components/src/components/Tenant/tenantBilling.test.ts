@@ -173,7 +173,7 @@ describe('tenantBillingStateLabel', () => {
 
 describe('tenantBillingFieldLabel', () => {
   it('labels the column as billing only when billing is configured', () => {
-    expect(tenantBillingFieldLabel(true, t)).toBe('Billing');
+    expect(tenantBillingFieldLabel(true, t)).toBe('Billing account');
     expect(tenantBillingFieldLabel(false, t)).toBe('External billing ID');
   });
 });

@@ -40,15 +40,21 @@ export const billingAccountSelectOptions = (
       ? assignments.filter((assignment) => assignment.id !== ignoredAssignmentId)
       : assignments,
   );
+  const currentAccountId = ignoredAssignmentId
+    ? assignments.find((assignment) => assignment.id === ignoredAssignmentId)?.spec?.billingAccount
+        ?.id
+    : undefined;
   return accounts.map((account) => {
     const alreadyLinked = linkedAccountIds.has(account.id);
     const availability = billingAccountAvailabilityLabel(account.status?.state, alreadyLinked, t);
-    const accountLabel = `${account.status?.displayName ?? ''} (${account.status?.accountNumber ?? ''})`;
+    const accountName = account.status?.displayName ?? '';
     return {
       value: account.id,
-      label: availability ? `${accountLabel} — ${availability}` : accountLabel,
+      label: availability ? `${accountName} — ${availability}` : accountName,
       description: availability,
-      isDisabled: !isBillingAccountSelectable(account.status?.state, alreadyLinked),
+      isDisabled:
+        account.id !== currentAccountId &&
+        !isBillingAccountSelectable(account.status?.state, alreadyLinked),
     };
   });
 };

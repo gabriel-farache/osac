@@ -355,6 +355,7 @@ const TenantWizard = ({ tenant, startStep = 'general' }: TenantWizardProps) => {
         title={tenant ? t('Edit tenant') : t('Register tenant')}
         navAriaLabel={t('Tenant steps')}
         startIndex={START_INDEX[startStep]}
+        isVisitRequired={!tenant}
         onStepChange={setCurrentStep}
         footer={
           <OSACWizardFooter

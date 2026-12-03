@@ -20,11 +20,10 @@ const assignment = (id: string, tenant: string | undefined, accountId = 'acct-1'
     spec: { billingAccount: { id: accountId } },
   });
 
-const accountWithNumber = create(BillingAccountSchema, {
+const linkedAccount = create(BillingAccountSchema, {
   id: 'acct-1',
   status: {
     displayName: 'Production account',
-    accountNumber: 'ACC-123',
     state: BillingAccountState.ACTIVE,
     externalBillingAccountId: 'native-id-1',
   },
@@ -33,7 +32,7 @@ const accountWithNumber = create(BillingAccountSchema, {
 const renderTable = (
   assignments: ReturnType<typeof assignment>[],
   tenantNames = new Map<string, string>(),
-  accountsById: ReadonlyMap<string, BillingAccount> = new Map([['acct-1', accountWithNumber]]),
+  accountsById: ReadonlyMap<string, BillingAccount> = new Map([['acct-1', linkedAccount]]),
 ) =>
   renderWithProviders(
     <BillingAssignmentsTable
@@ -49,7 +48,6 @@ describe('BillingAssignmentsTable', () => {
       id: 'acct-inactive',
       status: {
         displayName: 'Inactive account',
-        accountNumber: 'ACC-456',
         state: BillingAccountState.INACTIVE,
       },
     });
@@ -57,7 +55,6 @@ describe('BillingAssignmentsTable', () => {
       id: 'acct-unknown',
       status: {
         displayName: 'Unknown account',
-        accountNumber: 'ACC-789',
         state: BillingAccountState.UNKNOWN,
       },
     });
@@ -69,7 +66,7 @@ describe('BillingAssignmentsTable', () => {
       ],
       new Map(),
       new Map([
-        ['acct-1', accountWithNumber],
+        ['acct-1', linkedAccount],
         ['acct-inactive', inactiveAccount],
         ['acct-unknown', unknownAccount],
       ]),
@@ -80,15 +77,15 @@ describe('BillingAssignmentsTable', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Linked tenant', 'Billing account', 'Account number', 'Status', 'External ID']);
+    ).toEqual(['Linked tenant', 'Billing account', 'Status', 'External ID']);
     const rows = within(table).getAllByRole('row').slice(1);
     expect(
       within(rows[0])
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
-    ).toEqual(['tenant-a', 'Production account', 'ACC-123', 'Active', 'native-id-1']);
+    ).toEqual(['tenant-a', 'Production account', 'Active', 'native-id-1']);
     expect(within(rows[1]).getByRole('cell', { name: 'Inactive' })).toBeInTheDocument();
-    expect(within(rows[1]).getAllByRole('cell')[4]).toHaveTextContent('—');
+    expect(within(rows[1]).getAllByRole('cell')[3]).toHaveTextContent('—');
     expect(within(rows[2]).getByRole('cell', { name: 'Unknown' })).toBeInTheDocument();
   });
 
@@ -118,17 +115,17 @@ describe('BillingAssignmentsTable', () => {
     expect(within(table).queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('shows a dash for the account number when no number or account is available', () => {
+  it('shows a dash for the billing account when the account is not available', () => {
     renderTable(
       [assignment('a1', 'tenant-a'), assignment('a2', 'tenant-b', 'acct-gone')],
       new Map(),
-      new Map([['acct-1', accountWithNumber]]),
+      new Map([['acct-1', linkedAccount]]),
     );
 
     const table = screen.getByRole('grid', { name: 'Linked OSAC tenants' });
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-123');
+    expect(within(rows[0]).getAllByRole('cell')[1]).toHaveTextContent('Production account');
     expect(within(rows[1]).getAllByRole('cell')[1]).toHaveTextContent('—');
-    expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('—');
+    expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('Unknown');
   });
 });

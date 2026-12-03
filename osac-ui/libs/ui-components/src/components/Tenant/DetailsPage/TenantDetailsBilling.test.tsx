@@ -44,7 +44,6 @@ const accounts = [
     id: 'acct-prod',
     status: {
       displayName: 'Production account',
-      accountNumber: 'ACC-001',
       baseCurrency: 'USD',
       state: BillingAccountState.ACTIVE,
     },
@@ -53,7 +52,6 @@ const accounts = [
     id: 'acct-pending',
     status: {
       displayName: 'Pending account',
-      accountNumber: 'ACC-002',
       baseCurrency: 'GBP',
       state: BillingAccountState.ACTIVE,
       externalBillingAccountId: EXTERNAL_ID,
@@ -63,7 +61,6 @@ const accounts = [
     id: 'acct-spare',
     status: {
       displayName: 'Spare account',
-      accountNumber: 'ACC-003',
       baseCurrency: 'EUR',
       state: BillingAccountState.ACTIVE,
     },
@@ -72,7 +69,6 @@ const accounts = [
     id: 'acct-legacy',
     status: {
       displayName: 'Legacy account',
-      accountNumber: 'ACC-004',
       baseCurrency: 'EUR',
       state: BillingAccountState.INACTIVE,
     },

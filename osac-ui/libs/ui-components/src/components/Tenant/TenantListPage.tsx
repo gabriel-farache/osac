@@ -14,7 +14,7 @@ import {
   ToolbarItem,
 } from '@patternfly/react-core';
 
-import { BillingProviderState, Tenants } from '@osac/types/private';
+import { Tenants } from '@osac/types/private';
 import { useListResource } from '@osac/ui-components/api/use-resource';
 import ListPage from '@osac/ui-components/components/Page/ListPage';
 import ListPageBody from '@osac/ui-components/components/Page/ListPageBody';
@@ -41,6 +41,8 @@ import {
   type TenantSetupFilterValue,
   type TenantStatusFilterValue,
   buildTenantListFilter,
+  getTenantSetupLabels,
+  getTenantStatusLabels,
   isTenantSetupFilterValue,
   isTenantStatusFilterValue,
 } from './utils';
@@ -63,6 +65,13 @@ const TenantListPage = () => {
   const [viewType] = useViewType(TENANTS_VIEW_KEY);
   const [searchResetKey, setSearchResetKey] = useState(0);
   const billing = useTenantBilling();
+  const statusLabels = getTenantStatusLabels(t);
+  const setupLabels = getTenantSetupLabels(t);
+  const activeFilterLabels = [
+    ...statusFilters.map((value) => statusLabels[value]),
+    ...setupFilters.map((value) => setupLabels[value]),
+    ...(search.trim() ? [`${t('Search tenants')}: ${search.trim()}`] : []),
+  ];
 
   const filter = buildTenantListFilter({
     statusFilters,
@@ -108,10 +117,15 @@ const TenantListPage = () => {
   ) : (
     <EmptyState titleText={t('No tenants match your filters')} headingLevel="h2">
       <EmptyStateBody>
-        {t('Try a different status, setup state, or search term.')}{' '}
-        <Button variant="link" isInline onClick={clearAllFilters}>
-          {t('Clear all filters')}
-        </Button>
+        <Stack hasGutter>
+          <StackItem>{t('Try a different status, setup state, or search term.')}</StackItem>
+          {activeFilterLabels.length > 0 && <StackItem>{activeFilterLabels.join(', ')}</StackItem>}
+          <StackItem>
+            <Button variant="link" isInline onClick={clearAllFilters}>
+              {t('Clear all filters')}
+            </Button>
+          </StackItem>
+        </Stack>
       </EmptyStateBody>
     </EmptyState>
   );
@@ -141,15 +155,7 @@ const TenantListPage = () => {
                     setupFilters={setupFilters}
                     onToggle={toggleSetupFilter}
                     showBillingOption={billing.configured}
-                    isBillingOptionDisabled={
-                      billing.providerStatusIsLoading ||
-                      billing.providerStatusError !== undefined ||
-                      billing.providerState !== BillingProviderState.AVAILABLE ||
-                      billing.isLoading ||
-                      billing.listError !== undefined ||
-                      !billing.accounts ||
-                      !billing.assignments
-                    }
+                    isBillingOptionDisabled={billing.providerStatusIsLoading || billing.isLoading}
                   />
                   <ToolbarItem>
                     <DebounceSearchInput

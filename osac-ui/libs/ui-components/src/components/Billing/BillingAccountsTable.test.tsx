@@ -8,22 +8,22 @@ import BillingAccountsTable from './BillingAccountsTable';
 import { renderWithProviders } from '../../test-utils/TestProviders';
 
 describe('BillingAccountsTable', () => {
-  it('shows the account number of each account', () => {
+  it('shows the external ID of each account in the accounts table', () => {
     const accounts = [
       create(BillingAccountSchema, {
-        id: 'account-with-number',
+        id: 'account-a',
         status: {
           displayName: 'Named account',
           state: BillingAccountState.ACTIVE,
-          accountNumber: 'ACC-123',
+          externalBillingAccountId: 'native-id-a',
         },
       }),
       create(BillingAccountSchema, {
-        id: 'account-without-number',
+        id: 'account-b',
         status: {
           displayName: 'Another account',
           state: BillingAccountState.ACTIVE,
-          accountNumber: 'ACC-456',
+          externalBillingAccountId: 'native-id-b',
         },
       }),
     ];
@@ -34,9 +34,9 @@ describe('BillingAccountsTable', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Billing account', 'External ID', 'Account number', 'Status', 'Base currency']);
+    ).toEqual(['Billing account', 'External ID', 'Status', 'Base currency']);
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(within(rows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-123');
-    expect(within(rows[1]).getAllByRole('cell')[2]).toHaveTextContent('ACC-456');
+    expect(within(rows[0]).getAllByRole('cell')[1]).toHaveTextContent('native-id-a');
+    expect(within(rows[1]).getAllByRole('cell')[1]).toHaveTextContent('native-id-b');
   });
 });

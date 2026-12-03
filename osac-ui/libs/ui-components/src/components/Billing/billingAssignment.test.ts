@@ -29,7 +29,7 @@ const assignedTo = timestampFromDate(new Date('2026-10-15T00:00:00Z'));
 const account = (id: string, state = BillingAccountState.ACTIVE) =>
   create(BillingAccountSchema, {
     id,
-    status: { displayName: id, accountNumber: `${id}-number`, state },
+    status: { displayName: id, state },
   });
 
 const assignment = (
@@ -78,7 +78,7 @@ describe('assignmentNameForTenant', () => {
 });
 
 describe('billingAccountSelectOptions', () => {
-  it('labels each account with its availability and disables accounts that cannot be selected', () => {
+  it('labels each account with its availability and disables unavailable accounts', () => {
     const accounts = [
       account('account-a'),
       account('account-b'),
@@ -91,44 +91,58 @@ describe('billingAccountSelectOptions', () => {
     ).toEqual([
       {
         value: 'account-a',
-        label: 'account-a (account-a-number)',
+        label: 'account-a',
         description: undefined,
         isDisabled: false,
       },
       {
         value: 'account-b',
-        label: 'account-b (account-b-number) — Already linked',
+        label: 'account-b — Already linked',
         description: 'Already linked',
         isDisabled: true,
       },
       {
         value: 'account-c',
-        label: 'account-c (account-c-number) — Billing account inactive',
+        label: 'account-c — Billing account inactive',
         description: 'Billing account inactive',
         isDisabled: true,
       },
       {
         value: 'account-d',
-        label: 'account-d (account-d-number) — Billing account state unknown',
+        label: 'account-d — Billing account state unknown',
         description: 'Billing account state unknown',
         isDisabled: true,
       },
     ]);
   });
 
-  it('labels options with the account number and never with the external ID', () => {
-    const numbered = create(BillingAccountSchema, {
+  it('keeps the tenant current account enabled even when its state is inactive', () => {
+    const accounts = [account('account-a'), account('account-c', BillingAccountState.INACTIVE)];
+    const options = billingAccountSelectOptions(
+      accounts,
+      [assignment('x', 'tenant-a', 'account-c')],
+      t,
+      'x',
+    );
+
+    expect(options.map(({ value, isDisabled }) => [value, isDisabled])).toEqual([
+      ['account-a', false],
+      ['account-c', false],
+    ]);
+  });
+
+  it('labels options with the display name and never with the external ID', () => {
+    const named = create(BillingAccountSchema, {
       id: 'account-e',
       status: {
         displayName: 'Named account',
         state: BillingAccountState.ACTIVE,
-        accountNumber: 'ACC-123',
         externalBillingAccountId: 'external-id-not-for-labels',
       },
     });
 
-    const [option] = billingAccountSelectOptions([numbered], [], t);
-    expect(option.label).toBe('Named account (ACC-123)');
+    const [option] = billingAccountSelectOptions([named], [], t);
+    expect(option.label).toBe('Named account');
     expect(option.label).not.toContain('external-id-not-for-labels');
   });
 });
@@ -208,11 +222,19 @@ describe('assignmentSelectionError', () => {
     ).toBeUndefined();
   });
 
-  it('reports an inactive or missing account as a state conflict', () => {
+  it('reports inactive and unknown account states as conflicts', () => {
     expect(assignmentSelectionError(freshAccounts, [], 'tenant-a', 'account-c')).toEqual({
       kind: 'conflict',
       reasonCode: 'ACCOUNT_INACTIVE',
     });
+    expect(
+      assignmentSelectionError(
+        [account('account-d', BillingAccountState.UNKNOWN)],
+        [],
+        'tenant-a',
+        'account-d',
+      ),
+    ).toEqual({ kind: 'conflict', reasonCode: 'ACCOUNT_STATE_UNKNOWN' });
     expect(assignmentSelectionError(freshAccounts, [], 'tenant-a', 'missing')).toEqual({
       kind: 'conflict',
       reasonCode: 'ACCOUNT_STATE_UNKNOWN',

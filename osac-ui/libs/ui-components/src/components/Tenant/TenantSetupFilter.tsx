@@ -63,6 +63,9 @@ const TenantSetupFilter = ({
               hasCheckbox
               isSelected={setupFilters.includes(value)}
               isDisabled={value === 'needs-billing' && isBillingOptionDisabled}
+              description={
+                value === 'needs-billing' && isBillingOptionDisabled ? t('Loading...') : undefined
+              }
             >
               {setupLabels[value]}
             </SelectOption>

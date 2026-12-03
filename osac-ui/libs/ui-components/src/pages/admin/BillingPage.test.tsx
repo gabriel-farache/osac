@@ -43,7 +43,6 @@ const accounts = [
   create(BillingAccountSchema, {
     id: 'acct-active',
     status: {
-      accountNumber: 'ACC-001',
       displayName: 'Development account',
       baseCurrency: 'USD',
       state: BillingAccountState.ACTIVE,
@@ -54,7 +53,6 @@ const accounts = [
   create(BillingAccountSchema, {
     id: 'acct-linked',
     status: {
-      accountNumber: 'ACC-002',
       displayName: 'Production account',
       baseCurrency: 'GBP',
       state: BillingAccountState.ACTIVE,
@@ -64,7 +62,6 @@ const accounts = [
   create(BillingAccountSchema, {
     id: 'acct-pending',
     status: {
-      accountNumber: 'ACC-003',
       displayName: 'Pending account',
       baseCurrency: '',
       state: BillingAccountState.ACTIVE,
@@ -74,7 +71,6 @@ const accounts = [
   create(BillingAccountSchema, {
     id: 'acct-inactive',
     status: {
-      accountNumber: 'ACC-004',
       displayName: 'Legacy account',
       baseCurrency: 'EUR',
       state: BillingAccountState.INACTIVE,
@@ -84,7 +80,6 @@ const accounts = [
   create(BillingAccountSchema, {
     id: 'acct-unknown',
     status: {
-      accountNumber: 'ACC-005',
       displayName: 'Unclassified account',
       baseCurrency: 'EUR',
       state: BillingAccountState.UNKNOWN,
@@ -151,7 +146,6 @@ const accountWithExternalBillingAccountId = (account: (typeof accounts)[number])
     },
     status: {
       displayName: account.status?.displayName,
-      accountNumber: account.status?.accountNumber,
       baseCurrency: account.status?.baseCurrency,
       state: account.status?.state,
       stateObservationTimestamp: account.status?.stateObservationTimestamp,
@@ -363,31 +357,29 @@ describe('BillingPage', () => {
     ]);
   });
 
-  it('shows provider account numbers in the accounts and linked-tenants tables', async () => {
+  it('shows the linked accounts in the linked-tenants table', async () => {
     const user = userEvent.setup();
     renderBillingPage();
 
     const table = await expandAccountsTable(user);
-    expect(within(table).getByRole('columnheader', { name: 'Account number' })).toBeInTheDocument();
-    const accountRows = within(table).getAllByRole('row').slice(1);
-    expect(accountRows.map((row) => within(row).getAllByRole('cell')[2].textContent)).toEqual([
-      'ACC-001',
-      'ACC-002',
-      'ACC-003',
-      'ACC-004',
-      'ACC-005',
-    ]);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual(['Billing account', 'External ID', 'Status', 'Base currency']);
 
     const linkedTenants = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
     expect(
-      within(linkedTenants).getByRole('columnheader', { name: 'Account number' }),
-    ).toBeInTheDocument();
+      within(linkedTenants)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual(['Linked tenant', 'Billing account', 'Status', 'External ID']);
     const linkedRows = within(linkedTenants).getAllByRole('row').slice(1);
-    expect(within(linkedRows[0]).getAllByRole('cell')[2]).toHaveTextContent('ACC-002');
-    expect(within(linkedRows[1]).getAllByRole('cell')[2]).toHaveTextContent('ACC-003');
+    expect(within(linkedRows[0]).getAllByRole('cell')[1]).toHaveTextContent('Production account');
+    expect(within(linkedRows[1]).getAllByRole('cell')[1]).toHaveTextContent('Pending account');
   });
 
-  it('leaves accounts without a display name or an account number out of the table and counts', async () => {
+  it('leaves accounts without a display name out of the table and counts', async () => {
     const user = userEvent.setup();
     renderBillingPage({
       onBillingAccountsList: () => ({
@@ -396,7 +388,6 @@ describe('BillingPage', () => {
           create(BillingAccountSchema, {
             id: 'acct-unnamed',
             status: {
-              accountNumber: 'ACC-006',
               baseCurrency: 'USD',
               state: BillingAccountState.ACTIVE,
             },
@@ -405,14 +396,6 @@ describe('BillingPage', () => {
             id: 'acct-blank',
             status: {
               displayName: '   ',
-              accountNumber: 'ACC-007',
-              state: BillingAccountState.ACTIVE,
-            },
-          }),
-          create(BillingAccountSchema, {
-            id: 'acct-no-number',
-            status: {
-              displayName: 'Named without number',
               state: BillingAccountState.ACTIVE,
             },
           }),
@@ -422,21 +405,20 @@ describe('BillingPage', () => {
 
     const table = await expandAccountsTable(user);
     expect(within(table).getAllByRole('row')).toHaveLength(6);
-    expect(within(table).queryByText('Named without number')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Billing accounts (5)' })).toBeInTheDocument();
     const activeCard = screen.getByRole('article', { name: 'Active M360 accounts' });
     expect(within(activeCard).getByText('3')).toBeInTheDocument();
     expectExternalIdOnlyIn(accountsTable());
   });
 
-  it('shows dashes for a linked account that is hidden for lacking an account number', async () => {
+  it('shows dashes for a linked account that is hidden for lacking a display name', async () => {
     renderBillingPage({
       onBillingAccountsList: () => ({
         items: accounts.map((account) =>
           account.id === 'acct-linked'
             ? create(BillingAccountSchema, {
                 id: account.id,
-                status: { displayName: account.status?.displayName, state: account.status?.state },
+                status: { state: account.status?.state },
               })
             : account,
         ),
@@ -446,8 +428,8 @@ describe('BillingPage', () => {
     const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
     const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
     expect(cells[1]).toHaveTextContent('—');
-    expect(cells[2]).toHaveTextContent('—');
-    expect(cells[3]).toHaveTextContent('Unknown');
+    expect(cells[2]).toHaveTextContent('Unknown');
+    expect(cells[3]).toHaveTextContent('—');
   });
 
   it('shows a dash instead of crashing when an assignment points to a filtered account', async () => {
@@ -460,7 +442,7 @@ describe('BillingPage', () => {
     const table = await screen.findByRole('grid', { name: 'Linked OSAC tenants' });
     const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
     expect(cells[1]).toHaveTextContent('—');
-    expect(cells[2]).toHaveTextContent('—');
+    expect(cells[2]).toHaveTextContent('Unknown');
     expect(within(table).getByRole('cell', { name: 'Unknown' })).toBeInTheDocument();
   });
 

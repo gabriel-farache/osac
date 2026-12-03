@@ -19,36 +19,27 @@ import {
 
 const t = ((key: string) => key) as TFunction;
 
-const account = (id: string, displayName?: string, accountNumber?: string) =>
-  create(BillingAccountSchema, { id, status: { displayName, accountNumber } });
+const account = (id: string, displayName?: string) =>
+  create(BillingAccountSchema, { id, status: { displayName } });
 
 describe('isValidBillingAccount', () => {
-  it('requires both a display name and an account number', () => {
-    expect(isValidBillingAccount(account('a', 'Production', 'ACC-1'))).toBe(true);
-    expect(isValidBillingAccount(account('b', 'Production'))).toBe(false);
-    expect(isValidBillingAccount(account('c', undefined, 'ACC-1'))).toBe(false);
-    expect(isValidBillingAccount(account('d'))).toBe(false);
+  it('requires a display name', () => {
+    expect(isValidBillingAccount(account('a', 'Production'))).toBe(true);
+    expect(isValidBillingAccount(account('b'))).toBe(false);
   });
 
-  it('treats whitespace-only values as missing', () => {
-    expect(isValidBillingAccount(account('e', '   ', 'ACC-1'))).toBe(false);
-    expect(isValidBillingAccount(account('f', 'Production', '   '))).toBe(false);
-    expect(isValidBillingAccount(account('g', ' Production ', ' ACC-1 '))).toBe(true);
+  it('treats a whitespace-only name as missing', () => {
+    expect(isValidBillingAccount(account('c', '   '))).toBe(false);
+    expect(isValidBillingAccount(account('d', ' Production '))).toBe(true);
   });
 });
 
 describe('validBillingAccounts', () => {
-  it('keeps only accounts with a display name and an account number, in order', () => {
-    const valid = [account('a', 'Alpha', 'ACC-1'), account('c', 'Gamma', 'ACC-3')];
-    expect(
-      validBillingAccounts([
-        valid[0],
-        account('b', ' ', 'ACC-2'),
-        valid[1],
-        account('d', 'Delta'),
-        account('e'),
-      ]),
-    ).toEqual(valid);
+  it('keeps only accounts with a display name, in order', () => {
+    const valid = [account('a', 'Alpha'), account('c', 'Gamma')];
+    expect(validBillingAccounts([valid[0], account('b', ' '), valid[1], account('d')])).toEqual(
+      valid,
+    );
   });
 });
 

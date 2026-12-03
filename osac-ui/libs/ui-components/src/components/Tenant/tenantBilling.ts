@@ -97,5 +97,20 @@ export const tenantBillingStateLabel = (
   }
 };
 
+/** Shows the setup link in the tile footer and list status cell for billing still being set up or inactive. */
+export const showsTenantBillingSetupLink = (
+  tenantId: string,
+  billing: Pick<
+    TenantBilling,
+    'configured' | 'isLoading' | 'listError' | 'accounts' | 'assignments'
+  >,
+): boolean => {
+  if (!billing.configured || billing.isLoading || billing.listError) {
+    return false;
+  }
+  const { kind } = tenantBillingState(tenantId, billing);
+  return kind === 'pending' || kind === 'account-inactive';
+};
+
 export const tenantBillingFieldLabel = (configured: boolean, t: TFunction): string =>
-  configured ? t('Billing') : t('External billing ID');
+  configured ? t('Billing account') : t('External billing ID');

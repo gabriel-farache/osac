@@ -27,7 +27,6 @@ const billingAccount = create(BillingAccountSchema, {
   status: {
     providerKey: 'm360',
     displayName: 'Development account',
-    accountNumber: 'ACC-100',
     baseCurrency: 'USD',
     state: BillingAccountState.ACTIVE,
   },

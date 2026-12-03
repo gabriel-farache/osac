@@ -1,3 +1,6 @@
+import { Icon } from '@patternfly/react-core';
+import ExclamationTriangleIcon from '@patternfly/react-icons/dist/esm/icons/exclamation-triangle-icon';
+
 import type { Tenant } from '@osac/types/private';
 
 import { tenantBillingState, tenantBillingStateLabel } from './tenantBilling';
@@ -20,8 +23,18 @@ const TenantBillingStatus = ({ tenant, billing }: TenantBillingStatusProps) => {
   if (billing.isLoading) {
     return <>{t('Checking billing status…')}</>;
   }
+  const state = tenantBillingState(tenant.id, billing);
+  const label = tenantBillingStateLabel(state, billing.providerName, t);
+  if (state.kind === 'connected') {
+    return <>{label}</>;
+  }
   return (
-    <>{tenantBillingStateLabel(tenantBillingState(tenant.id, billing), billing.providerName, t)}</>
+    <>
+      <Icon status="warning" size="sm">
+        <ExclamationTriangleIcon />
+      </Icon>{' '}
+      {label}
+    </>
   );
 };
 

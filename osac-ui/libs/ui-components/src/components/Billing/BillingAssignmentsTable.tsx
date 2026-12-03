@@ -23,7 +23,6 @@ const BillingAssignmentsTable = ({
   const columns = {
     tenant: t('Linked tenant'),
     account: t('Billing account'),
-    accountNumber: t('Account number'),
     status: t('Status'),
     externalId: t('External ID'),
   };
@@ -34,7 +33,6 @@ const BillingAssignmentsTable = ({
         <Tr>
           <Th>{columns.tenant}</Th>
           <Th>{columns.account}</Th>
-          <Th>{columns.accountNumber}</Th>
           <Th>{columns.status}</Th>
           <Th>{columns.externalId}</Th>
         </Tr>
@@ -58,7 +56,6 @@ const BillingAssignmentsTable = ({
                 )}
               </Td>
               <Td dataLabel={columns.account}>{account?.status?.displayName || '—'}</Td>
-              <Td dataLabel={columns.accountNumber}>{account?.status?.accountNumber || '—'}</Td>
               <Td dataLabel={columns.status}>
                 <ResourceStatusLabel {...billingAccountStatusLabel(account?.status?.state, t)} />
               </Td>

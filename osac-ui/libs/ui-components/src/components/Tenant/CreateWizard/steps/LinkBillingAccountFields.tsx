@@ -77,6 +77,9 @@ const LinkBillingAccountFields = ({
           label={t('Billing account')}
           fieldId="tenant-billing-account"
           options={options}
+          popperProps={{ maxWidth: 'trigger', preventOverflow: true }}
+          isScrollable
+          maxMenuHeight="min(320px, 50vh)"
           isRequired
           isDisabled={hasLoadError}
           isLoading={isLoading}

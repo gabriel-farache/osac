@@ -38,7 +38,6 @@ const accounts = [
     id: 'acct-prod',
     status: {
       displayName: 'Production account',
-      accountNumber: 'ACC-001',
       baseCurrency: 'USD',
       state: BillingAccountState.ACTIVE,
       externalBillingAccountId: EXTERNAL_ID,
@@ -48,7 +47,6 @@ const accounts = [
     id: 'acct-legacy',
     status: {
       displayName: 'Legacy account',
-      accountNumber: 'ACC-002',
       baseCurrency: 'EUR',
       state: BillingAccountState.INACTIVE,
     },
@@ -165,6 +163,11 @@ const billingRpcMethods = (
 
 const rowFor = (name: string) => screen.getByRole('row', { name: new RegExp(name) });
 
+const billingCellFor = (name: string) =>
+  rowFor(name).querySelector<HTMLElement>('td[data-label="Billing account"]');
+
+const SETUP_HREF = (tenantId: string) => `/admin/tenants/${tenantId}/edit?step=billing`;
+
 describe('TenantListPage with billing off', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -176,7 +179,8 @@ describe('TenantListPage with billing off', () => {
 
     expect(await screen.findByText(LEGACY_ID)).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'External billing ID' })).toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'Billing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Billing account' })).not.toBeInTheDocument();
+    expect(document.querySelector('.pf-m-warning')).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Edit external billing ID for unlinked-tenant' }),
     ).toBeInTheDocument();
@@ -231,7 +235,7 @@ describe('TenantListPage with billing configured', () => {
 
     expect(await screen.findByText(CONNECTED_LABEL)).toBeInTheDocument();
     expect(within(rowFor('connected-tenant')).getByText(CONNECTED_LABEL)).toBeInTheDocument();
-    expect(within(rowFor('pending-tenant')).getByText('Billing pending')).toBeInTheDocument();
+    expect(billingCellFor('pending-tenant')).toHaveTextContent('Billing pending');
     expect(
       within(rowFor('unlinked-tenant')).getByText('Billing not linked yet'),
     ).toBeInTheDocument();
@@ -242,7 +246,7 @@ describe('TenantListPage with billing configured', () => {
       within(rowFor('inactive-tenant')).getByText('Billing account inactive'),
     ).toBeInTheDocument();
 
-    expect(screen.getByRole('columnheader', { name: 'Billing' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Billing account' })).toBeInTheDocument();
     expect(
       screen.queryByRole('columnheader', { name: 'External billing ID' }),
     ).not.toBeInTheDocument();
@@ -252,6 +256,57 @@ describe('TenantListPage with billing configured', () => {
         (method) => method.endsWith('.get') || method.endsWith('.delete'),
       ),
     ).toEqual([]);
+  });
+
+  it.each([
+    ['pending-tenant', 'Billing pending'],
+    ['unlinked-tenant', 'Billing not linked yet'],
+    ['failed-tenant', 'Billing account not linked'],
+    ['inactive-tenant', 'Billing account inactive'],
+  ])('adds a decorative warning icon before the %s billing state', async (tenantName, label) => {
+    renderTenantList();
+
+    await screen.findByText(CONNECTED_LABEL);
+    const cell = billingCellFor(tenantName);
+    expect(cell).toHaveTextContent(label);
+    expect(cell?.querySelector('.pf-m-warning svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('shows no warning icon for a connected tenant', async () => {
+    renderTenantList();
+
+    await screen.findByText(CONNECTED_LABEL);
+    expect(billingCellFor('connected-tenant')?.querySelector('svg')).toBeNull();
+  });
+
+  it('shows no warning icon while the billing accounts are still loading', async () => {
+    renderTenantList(BillingProviderState.AVAILABLE, () => new Promise<never>(() => undefined));
+
+    await waitFor(() => {
+      expect(billingCellFor('pending-tenant')).toHaveTextContent('Checking billing status…');
+    });
+    expect(billingCellFor('pending-tenant')?.querySelector('svg')).toBeNull();
+  });
+
+  it('links the pending and inactive billing signals to the billing step of the tenant', async () => {
+    renderTenantList();
+
+    await screen.findByText(CONNECTED_LABEL);
+    expect(
+      within(rowFor('pending-tenant')).getByRole('link', { name: 'Billing pending' }),
+    ).toHaveAttribute('href', SETUP_HREF('tenant-pending'));
+    expect(
+      within(rowFor('inactive-tenant')).getByRole('link', { name: 'Billing pending' }),
+    ).toHaveAttribute('href', SETUP_HREF('tenant-inactive'));
+    expect(
+      within(rowFor('unlinked-tenant')).queryByRole('link', { name: 'Billing pending' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(rowFor('failed-tenant')).queryByRole('link', { name: 'Billing pending' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(rowFor('connected-tenant')).queryByRole('link', { name: 'Billing pending' }),
+    ).not.toBeInTheDocument();
   });
 
   it('never shows the external billing account ID or the stored free-text ID', async () => {
@@ -286,9 +341,12 @@ describe('TenantListPage with billing configured', () => {
     localStorage.setItem(getViewTypePrefKey('tenants'), 'cards');
     renderTenantList();
 
-    expect(await screen.findByText('Billing pending')).toBeInTheDocument();
-    expect(screen.getByText('Billing not linked yet')).toBeInTheDocument();
+    expect(await screen.findByText('Billing not linked yet')).toBeInTheDocument();
     expect(screen.getByText(UNLINKED_ID)).toBeInTheDocument();
+    const setupHrefs = screen
+      .getAllByRole('link', { name: 'Billing pending' })
+      .map((link) => link.getAttribute('href'));
+    expect(setupHrefs).toEqual([SETUP_HREF('tenant-pending'), SETUP_HREF('tenant-inactive')]);
     expect(document.body.textContent).not.toContain(EXTERNAL_ID);
   });
 
@@ -301,9 +359,9 @@ describe('TenantListPage with billing configured', () => {
         'The billing provider did not answer the last check. Account status may be out of date.',
       ),
     ).toBeInTheDocument();
-    expect(
-      await within(rowFor('pending-tenant')).findByText('Billing pending'),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(billingCellFor('pending-tenant')).toHaveTextContent('Billing pending');
+    });
   });
 
   it('explains permission denied for billing data without showing any account data', async () => {

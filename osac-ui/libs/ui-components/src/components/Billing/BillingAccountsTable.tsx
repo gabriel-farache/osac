@@ -15,7 +15,6 @@ const BillingAccountsTable = ({ accounts }: BillingAccountsTableProps) => {
   const columns = {
     account: t('Billing account'),
     externalId: t('External ID'),
-    accountNumber: t('Account number'),
     status: t('Status'),
     currency: t('Base currency'),
   };
@@ -26,7 +25,6 @@ const BillingAccountsTable = ({ accounts }: BillingAccountsTableProps) => {
         <Tr>
           <Th>{columns.account}</Th>
           <Th>{columns.externalId}</Th>
-          <Th>{columns.accountNumber}</Th>
           <Th>{columns.status}</Th>
           <Th>{columns.currency}</Th>
         </Tr>
@@ -38,7 +36,6 @@ const BillingAccountsTable = ({ accounts }: BillingAccountsTableProps) => {
             <Td dataLabel={columns.externalId}>
               {account.status?.externalBillingAccountId || '—'}
             </Td>
-            <Td dataLabel={columns.accountNumber}>{account.status?.accountNumber || '—'}</Td>
             <Td dataLabel={columns.status}>
               <ResourceStatusLabel {...billingAccountStatusLabel(account.status?.state, t)} />
             </Td>

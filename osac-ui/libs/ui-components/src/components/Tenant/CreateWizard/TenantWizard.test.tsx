@@ -63,7 +63,7 @@ const availableBillingStatus = {
 const activeAccount = (id: string, displayName: string): BillingAccount =>
   ({
     id,
-    status: { displayName, accountNumber: `ACC-${id}`, state: BillingAccountState.ACTIVE },
+    status: { displayName, state: BillingAccountState.ACTIVE },
   }) as BillingAccount;
 
 const assignmentResponse = (
@@ -125,7 +125,7 @@ const chooseAccount = async (user: UserEvent, displayName: string) => {
   const select = screen.getByRole('button', { name: 'Billing account' });
   await waitFor(() => expect(select).not.toHaveAttribute('aria-busy', 'true'));
   await user.click(select);
-  await user.click(await screen.findByRole('option', { name: new RegExp(`^${displayName} \\(`) }));
+  await user.click(await screen.findByRole('option', { name: displayName }));
 };
 
 const changeBillingId = async (user: UserEvent, value: string) => {
@@ -147,6 +147,44 @@ describe('TenantWizard in edit mode', () => {
     expect(await screen.findByRole('textbox', { name: 'External billing ID' })).toHaveValue(
       'A00078421',
     );
+  });
+
+  it('lets the owner jump straight to billing and review without visiting earlier steps', async () => {
+    const { user } = renderWizard();
+
+    await screen.findByRole('textbox', { name: 'Primary email domain' });
+    expect(screen.getByRole('button', { name: 'Billing' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Billing' }));
+    expect(await screen.findByRole('textbox', { name: 'External billing ID' })).toHaveValue(
+      'A00078421',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    expect(
+      screen.getByText('No changes yet. Update a step to see a before-and-after summary here.'),
+    ).toBeInTheDocument();
+  });
+
+  it('returns to the invalid step and blocks saving when an earlier step is invalid', async () => {
+    const onUpdate = makeUpdateMock(tenant);
+    const { user } = renderWizard({ onTenantUpdate: onUpdate });
+
+    const primaryDomain = await screen.findByRole('textbox', { name: 'Primary email domain' });
+    await user.clear(primaryDomain);
+    await user.type(primaryDomain, 'not a domain');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByText('Fix the highlighted errors before continuing.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Primary email domain' })).toHaveValue(
+      'not a domain',
+    );
+    expect(screen.getByText('Must be a valid domain (e.g. example.com)')).toBeInTheDocument();
+    expect(onUpdate).not.toHaveBeenCalled();
   });
 
   it('keeps the tenant name read-only', async () => {
@@ -285,6 +323,14 @@ describe('TenantWizard in edit mode', () => {
 describe('TenantWizard billing registration', () => {
   beforeEach(() => {
     mockNavigate.mockReset();
+  });
+
+  it('keeps billing and review locked until earlier steps are visited', async () => {
+    renderCreateWizard();
+
+    await screen.findByRole('textbox', { name: 'Tenant name' });
+    expect(screen.getByRole('button', { name: 'Billing' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
   });
 
   it('keeps the optional free-text step when billing is not configured without listing billing resources', async () => {
@@ -442,7 +488,6 @@ describe('TenantWizard billing registration', () => {
                 id: 'account-1',
                 status: {
                   displayName: 'Sample account',
-                  accountNumber: 'ACC-account-1',
                   state: BillingAccountState.INACTIVE,
                 },
               } as BillingAccount),
@@ -595,13 +640,19 @@ describe('TenantWizard billing registration', () => {
     expect(onBillingAccountsList).toHaveBeenCalledTimes(2);
   });
 
-  it('labels inactive and linked accounts and keeps both unavailable options disabled', async () => {
+  it('labels inactive, unknown, and linked accounts and keeps unavailable options disabled', async () => {
     const inactive = {
       id: 'account-inactive',
       status: {
         displayName: 'Inactive account',
-        accountNumber: 'ACC-inactive',
         state: BillingAccountState.INACTIVE,
+      },
+    } as BillingAccount;
+    const unknown = {
+      id: 'account-unknown',
+      status: {
+        displayName: 'Unknown account',
+        state: BillingAccountState.UNKNOWN,
       },
     } as BillingAccount;
     const linked = activeAccount('account-linked', 'Linked account');
@@ -614,7 +665,7 @@ describe('TenantWizard billing registration', () => {
     } as TenantBillingAssignment;
     const { user } = renderCreateWizard({
       onBillingProviderStatusGet: () => availableBillingStatus,
-      onBillingAccountsList: () => ({ items: [inactive, linked, available] }),
+      onBillingAccountsList: () => ({ items: [inactive, unknown, linked, available] }),
       onTenantBillingAssignmentsList: () => ({ items: [linkedAssignment] }),
     });
 
@@ -623,24 +674,34 @@ describe('TenantWizard billing registration', () => {
     await waitFor(() => expect(select).not.toHaveAttribute('aria-busy', 'true'));
     await user.click(select);
 
+    const menu = screen.getByRole('listbox');
+    const menuContainer = menu.closest('.pf-v6-c-menu');
+    expect(menuContainer).toHaveClass('pf-m-scrollable');
+    expect(menuContainer?.querySelector('.pf-v6-c-menu__content')?.getAttribute('style')).toContain(
+      'min(320px, 50vh)',
+    );
     const inactiveOption = await screen.findByRole('option', {
       name: /Inactive account.*Billing account inactive/,
     });
+    const unknownOption = screen.getByRole('option', {
+      name: /Unknown account.*Billing account state unknown/,
+    });
     const linkedOption = screen.getByRole('option', { name: /Linked account.*Already linked/ });
     expect(inactiveOption).toBeDisabled();
+    expect(unknownOption).toBeDisabled();
     expect(linkedOption).toBeDisabled();
-    expect(screen.getByRole('option', { name: /^Available account \(/ })).not.toBeDisabled();
+    expect(screen.getByRole('option', { name: 'Available account' })).not.toBeDisabled();
   });
 
-  it('does not offer accounts that have a name but no account number', async () => {
-    const unnumbered = {
-      id: 'account-unnumbered',
-      status: { displayName: 'Unnumbered account', state: BillingAccountState.ACTIVE },
+  it('does not offer accounts without a display name', async () => {
+    const unnamed = {
+      id: 'account-unnamed',
+      status: { state: BillingAccountState.ACTIVE },
     } as BillingAccount;
     const { user } = renderCreateWizard({
       onBillingProviderStatusGet: () => availableBillingStatus,
       onBillingAccountsList: () => ({
-        items: [unnumbered, activeAccount('account-1', 'Sample account')],
+        items: [unnamed, activeAccount('account-1', 'Sample account')],
       }),
       onTenantBillingAssignmentsList: () => ({ items: [] }),
     });
@@ -650,8 +711,8 @@ describe('TenantWizard billing registration', () => {
     await waitFor(() => expect(select).not.toHaveAttribute('aria-busy', 'true'));
     await user.click(select);
 
-    expect(await screen.findByRole('option', { name: /^Sample account \(/ })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /Unnumbered account/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Sample account' })).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(1);
   });
 
   it('requires an account for link-now', async () => {
@@ -775,7 +836,7 @@ describe('TenantWizard billing registration', () => {
     await goToCreateBillingStep(user);
     await chooseAccount(user, 'Second account');
     expect(screen.getByRole('button', { name: 'Billing account' })).toHaveTextContent(
-      'Second account (ACC-account-2)',
+      'Second account',
     );
 
     await user.click(screen.getByRole('button', { name: 'Refresh list' }));
@@ -860,11 +921,15 @@ describe('TenantWizard billing on edit', () => {
 
   it('defaults assigned tenants to the current account and does not offer later or unlink', async () => {
     const externalId = 'provider-external-id-must-not-render';
+    const inactiveCurrentAccount = {
+      ...assignedAccount,
+      status: { ...assignedAccount.status, state: BillingAccountState.INACTIVE },
+    } as BillingAccount;
     const onBillingAccountsList = vi.fn((_request: BillingAccountsListRequest) => ({
       items: [
         {
-          ...assignedAccount,
-          status: { ...assignedAccount.status, externalBillingAccountId: externalId },
+          ...inactiveCurrentAccount,
+          status: { ...inactiveCurrentAccount.status, externalBillingAccountId: externalId },
         } as BillingAccount,
         replacementAccount,
       ],
@@ -879,7 +944,7 @@ describe('TenantWizard billing on edit', () => {
     );
 
     expect(await screen.findByRole('button', { name: 'Billing account' })).toHaveTextContent(
-      'Current account (ACC-account-1)',
+      'Current account — Billing account inactive',
     );
     expect(screen.getAllByRole('radio')).toHaveLength(1);
     expect(screen.getByRole('radio', { name: /Link a billing account now/ })).toBeChecked();
@@ -888,7 +953,7 @@ describe('TenantWizard billing on edit', () => {
 
     await user.click(screen.getByRole('button', { name: 'Billing account' }));
     const currentOption = await screen.findByRole('option', {
-      name: /^Current account \(ACC-account-1\)/,
+      name: /Current account.*Billing account inactive/,
     });
     expect(currentOption).not.toBeDisabled();
     await user.click(currentOption);
