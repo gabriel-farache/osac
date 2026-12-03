@@ -75,6 +75,7 @@ type Account struct {
 	opaque
 	Ref            AccountRef
 	Name           string
+	Number         string
 	ExternalID     string
 	State          AccountState
 	RawStatus      string

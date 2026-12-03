@@ -13,6 +13,7 @@ companion `__r` objects. The adapter reads the readable side only:
 |-----------------------|--------------------|---------------------------|
 | `Id`                  | —                  | `Ref` (via `NewAccountRef`) |
 | `Name`                | —                  | `Name`                    |
+| `Number`              | —                  | `Number` (served as `status.account_number`; absent reads as empty) |
 | `ExternalId`          | —                  | `ExternalID` (correlation value) |
 | `Status__r.Name`      | readable status    | `RawStatus`               |
 | `ApprovalStatus__r.Name` | readable approval | `ApprovalStatus`       |

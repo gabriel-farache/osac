@@ -28,6 +28,7 @@ const healthCheckTimeout = 3 * time.Second
 type account struct {
 	ID                string     `json:"Id"`
 	Name              string     `json:"Name"`
+	Number            string     `json:"Number"`
 	ExternalID        string     `json:"ExternalId"`
 	StatusRef         *statusRef `json:"Status__r"`
 	ApprovalStatusRef *statusRef `json:"ApprovalStatus__r"`
@@ -57,6 +58,7 @@ func (a account) normalize(op string) (billing.Account, error) {
 	return billing.Account{
 		Ref:            billing.NewAccountRef(a.ID),
 		Name:           a.Name,
+		Number:         a.Number,
 		ExternalID:     a.ExternalID,
 		State:          mapState(rawStatus, approvalStatus),
 		RawStatus:      rawStatus,

@@ -42,6 +42,7 @@ type Scenario struct {
 type AccountSpec struct {
 	ID             string               `json:"id"`
 	Name           string               `json:"name"`
+	Number         string               `json:"number"`
 	ExternalID     string               `json:"externalId"`
 	State          billing.AccountState `json:"state"`
 	RawStatus      string               `json:"rawStatus"`
@@ -170,7 +171,7 @@ func (f *Fake) find(id string) (*AccountSpec, error) {
 // toAccount maps a scenario account to billing.Account.
 func toAccount(a *AccountSpec) billing.Account {
 	return billing.Account{
-		Ref: billing.NewAccountRef(a.ID), Name: a.Name, ExternalID: a.ExternalID, State: a.State,
+		Ref: billing.NewAccountRef(a.ID), Name: a.Name, Number: a.Number, ExternalID: a.ExternalID, State: a.State,
 		RawStatus: a.RawStatus, ApprovalStatus: a.ApprovalStatus, BaseCurrency: a.BaseCurrency,
 	}
 }

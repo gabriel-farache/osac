@@ -36,6 +36,10 @@ Accounts and assignments use the standard `id`, `metadata`, `spec`, `status` env
   characters of the UTF-8 OSAC `id`. Provider labels never determine identity. All observations
   live in `status`, including `provider_key`, `display_name`, `base_currency`, `state` and
   `state_observation_timestamp`.
+- `status.account_number` is the provider's human-facing account number (M360 `Number`), not the
+  native reference or the attribution token. Discovery stores it at most 256 characters long, without
+  control characters. As with the display label, an absent, blank or oversized number keeps the stored
+  value, so a partial provider read cannot blank a number an administrator already sees.
 - The private-only `status.provider_account_reference` is the provider-native account identity,
   not the OSAC `id` or display label.
 - `status.external_billing_account_id` is the optional, locally retained, provider-agnostic

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -470,6 +471,59 @@ var _ = Describe("Private billing accounts server", func() {
 		// The List serves the stored row, so this asserts the ingest boundary itself: the ESC/BEL pair
 		// must not survive the upsert, whatever later reader or render path touches the stored name.
 		Expect(response.GetItems()[0].GetStatus().GetDisplayName()).To(Equal("Acme]52;x;wg production"))
+	})
+
+	It("serves the provider account number, which is neither the native reference nor the external ID", func() {
+		fake := billingfake.New(billingfake.Scenario{Accounts: []billingfake.AccountSpec{
+			{ID: "acct-1", Number: "ACC-0001", ExternalID: "ext-1", State: billing.AccountActive},
+		}})
+		response, err := list(build(fake.Provider()), nil)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(response.GetItems()).To(HaveLen(1))
+		status := response.GetItems()[0].GetStatus()
+		Expect(status.GetAccountNumber()).To(Equal("ACC-0001"))
+		Expect(status.GetAccountNumber()).ToNot(Equal("acct-1"))
+		Expect(status.GetAccountNumber()).ToNot(Equal("ext-1"))
+	})
+
+	DescribeTable("stores a provider account number only when it is displayable and at most 256 characters",
+		func(number string, expected string) {
+			fake := billingfake.New(billingfake.Scenario{Accounts: []billingfake.AccountSpec{
+				{ID: "acct-1", Number: number, State: billing.AccountActive},
+			}})
+			response, err := list(build(fake.Provider()), nil)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(response.GetItems()).To(HaveLen(1))
+			status := response.GetItems()[0].GetStatus()
+			Expect(status.GetAccountNumber()).To(Equal(expected))
+			Expect(status.HasAccountNumber()).To(Equal(expected != ""))
+		},
+		Entry("keeps a plain number", "ACC-0001", "ACC-0001"),
+		Entry("removes control characters", "ACC\x1b-0001", "ACC-0001"),
+		Entry("treats a blank number as absent", " \t ", ""),
+		Entry("keeps a 256-character number", strings.Repeat("9", 256), strings.Repeat("9", 256)),
+		Entry("counts characters rather than bytes", strings.Repeat("é", 256), strings.Repeat("é", 256)),
+		Entry("treats a 257-character number as absent", strings.Repeat("9", 257), ""),
+	)
+
+	It("keeps the stored account number when a later observation reports none, and replaces it when it changes", func() {
+		server := build(billingfake.New(billingfake.Scenario{}).Provider())
+		start := time.Now().UTC().Add(-time.Minute)
+		account := billing.Account{Ref: billing.NewAccountRef("acct-1"), Number: "ACC-0001", State: billing.AccountActive}
+		storedNumber := func() string {
+			var number string
+			Expect(testPool.QueryRow(ctx, `select coalesce(data->'status'->>'account_number', '') from billing_accounts
+				where data->'status'->>'provider_account_reference' = 'acct-1'`).Scan(&number)).To(Succeed())
+			return number
+		}
+		Expect(billingStore(ctx, server, []billing.Account{account}, start)).To(Succeed())
+		Expect(storedNumber()).To(Equal("ACC-0001"))
+		account.Number = ""
+		Expect(billingStore(ctx, server, []billing.Account{account}, start.Add(time.Second))).To(Succeed())
+		Expect(storedNumber()).To(Equal("ACC-0001"))
+		account.Number = "ACC-0002"
+		Expect(billingStore(ctx, server, []billing.Account{account}, start.Add(2*time.Second))).To(Succeed())
+		Expect(storedNumber()).To(Equal("ACC-0002"))
 	})
 
 	It("leaves base_currency empty: the fake, like M360, supplies none by default", func() {

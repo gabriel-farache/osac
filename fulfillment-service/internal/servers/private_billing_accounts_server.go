@@ -460,6 +460,7 @@ func (s *PrivateBillingAccountsServer) storeAccounts(
 					'state', coalesce(i.status->>'state','BILLING_ACCOUNT_STATE_UNKNOWN'),
 					'state_observation_timestamp', $3::text,
 					'display_name', i.label,
+					'account_number', i.status->>'account_number',
 					'base_currency', nullif(i.status->>'base_currency',''),
 					'provider_external_id', i.status->>'provider_external_id',
 					'external_billing_account_id', case
@@ -543,9 +544,29 @@ func billingAccountObservations(providerKey string, accounts []billing.Account,
 		if account.ExternalID != "" {
 			observed.SetProviderExternalId(account.ExternalID)
 		}
+		if number := accountNumber(account.Number); number != "" {
+			observed.SetAccountNumber(number)
+		}
 		observations[ref] = observed
 	}
 	return observations, nil
+}
+
+// maxAccountNumberLength is the limit on BillingAccountStatus.account_number, counted in code points as protovalidate
+// counts it.
+const maxAccountNumberLength = 256
+
+// accountNumber returns the provider's account number ready to store, or "" when there is none to store. An absent or
+// blank number leaves the stored one in place, as an absent display label does, so a partial provider read cannot blank
+// a number an administrator already sees. Control characters are removed as for the label. Proto validation does not
+// run on observations, so the length cap is enforced here; an oversized number is treated as absent rather than failing
+// the whole inventory, because the number is display-only.
+func accountNumber(number string) string {
+	number = billing.SanitizeProviderText(number)
+	if strings.TrimSpace(number) == "" || utf8.RuneCountInString(number) > maxAccountNumberLength {
+		return ""
+	}
+	return number
 }
 
 // representableProviderString reports whether a provider-supplied value can be stored without rewriting it.

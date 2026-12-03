@@ -79,6 +79,20 @@ var _ = Describe("M360 accounts", func() {
 			Expect(q.Has("pageSize")).To(BeFalse(), "M360 ignores pageSize")
 		})
 
+		It("reads the account Number when present and leaves it empty when the record omits it", func() {
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(listBody(0, true, `[
+					{"Id":"a1","Name":"Acme","Number":"ACC-0001","ExternalId":"ext-1"},
+					{"Id":"a2","Name":"Beta","ExternalId":"ext-2"}]`)))
+			})
+			page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{Size: 5})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(page.Accounts).To(HaveLen(2))
+			Expect(page.Accounts[0].Number).To(Equal("ACC-0001"))
+			Expect(page.Accounts[1].Number).To(BeEmpty(), "a record without Number is not an error")
+			Expect(page.Accounts[1].ExternalID).To(Equal("ext-2"))
+		})
+
 		DescribeTable("maps Status and ApprovalStatus to the normalized state",
 			func(status, approval string, want billing.AccountState) {
 				statusJSON := "null"

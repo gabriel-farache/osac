@@ -300,7 +300,7 @@ func matches(q string, fields ...string) bool {
 // wireAccount is the M360 account shape. Status and ApprovalStatus are UUIDs or null; the readable name is in
 // the __r object, which is null when the account has no status.
 func wireAccount(a billingfake.AccountSpec) map[string]any {
-	return map[string]any{"Id": a.ID, "Name": a.Name, "ExternalId": a.ExternalID,
+	return map[string]any{"Id": a.ID, "Name": a.Name, "Number": a.Number, "ExternalId": a.ExternalID,
 		"Status__r": statusRef(a.RawStatus), "ApprovalStatus__r": statusRef(a.ApprovalStatus)}
 }
 
