@@ -4,6 +4,7 @@ export type BillingErrorKind =
   | 'conflict'
   | 'permission_denied'
   | 'unavailable'
+  | 'unimplemented'
   | 'validation'
   | 'unknown';
 
@@ -35,6 +36,7 @@ const BILLING_REASON_CODES = [
   'UNSUPPORTED',
   'AMBIGUOUS',
   'NOT_FOUND',
+  'BILLING_ACCOUNT_UNAVAILABLE',
 ] as const;
 
 export type BillingReasonCode = (typeof BILLING_REASON_CODES)[number];
@@ -131,6 +133,9 @@ const errorKind = (code: Code): BillingErrorKind => {
   }
   if ([Code.Unavailable, Code.DeadlineExceeded].includes(code)) {
     return 'unavailable';
+  }
+  if (code === Code.Unimplemented) {
+    return 'unimplemented';
   }
   if ([Code.InvalidArgument, Code.OutOfRange].includes(code)) {
     return 'validation';
