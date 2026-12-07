@@ -161,10 +161,16 @@ describe('navRowsForRole', () => {
     }
   });
 
-  it('includes Tenants and Billing under Administration for admin role', () => {
+  it('includes Tenants, Billing, and catalog inventory under Administration for admin role', () => {
     expect(findSection('admin', 'nav-administration')?.children).toEqual([
       { kind: 'link', id: 'tenant', label: 'Tenants', path: '/admin/tenants' },
       { kind: 'link', id: 'billing', label: 'Billing', path: '/admin/billing' },
+      {
+        kind: 'link',
+        id: 'catalog-inventory',
+        label: 'Catalog inventory',
+        path: '/admin/catalog-inventory',
+      },
     ]);
   });
 
