@@ -190,16 +190,20 @@ Two paths connect them:
 
 ### External billing account id
 
-A tenant can carry its account id from your billing system. Set it on the tenant
-as `spec.external_billing_id` through the Fulfillment API, OSAC's management
-API. The field takes at most 256 characters. The Fulfillment API shows it to
-cloud provider admins; tenant users do not see it.
+Metering reads `status.external_billing_account_id` from the tenant's current
+billing assignment when it produces each usage heartbeat. It copies the value
+to the heartbeat's `external_billing_account_id` only when the tenant has a
+`CONNECTED` assignment to an `ACTIVE` billing account. The field is omitted
+otherwise: when billing is off, when the tenant has no current assignment or
+its assignment is `PENDING` or `FAILED`, when the account is inactive or has no
+token, and even if the tenant's `spec.external_billing_id` is set. The value is
+the assignment's provider-agnostic attribution token, not the tenant id or a
+provider-native account id.
 
-Metering copies the current value onto each new usage event as
-`external_billing_account_id`. Any reader granted the heartbeat topics can read
-the copied value. The field is absent when the tenant has no id. Treat the value
-as a routing label, a value the billing system uses to route the charge. Events
-already published keep the value they carried.
+Any reader granted the heartbeat topics can read the copied value. Treat it as
+a routing label the billing system uses to route the charge. Reassignment
+affects only heartbeats produced afterward; already published events keep the
+value they carried.
 
 ## Worked example
 
@@ -255,6 +259,11 @@ breaker opens after `failureThreshold` failed pricing requests within
 These variables render only when `global.billing.provider` is set. Leave the
 provider unset and the chart renders no billing configuration at all; the
 catalog-pricing cache settings below are separate and always render.
+
+Only `provider.key` also reaches the event publisher, set there as
+`OSAC_BILLING_PROVIDER` and read for presence alone to decide whether usage
+events carry a billing state. The base URL, credential and tuning variables
+stay on the gRPC server.
 
 The credential never lives in values: name an existing Secret key in
 `credentialSecret`, and the chart mounts it into the gRPC server and passes

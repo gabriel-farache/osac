@@ -81,6 +81,7 @@ type EventPublisherBuilder struct {
 	listenWaitTimeout   time.Duration
 	listenRetryInterval time.Duration
 	batchSize           int
+	billingConfigured   bool
 	publishCallback     func(context.Context, *privatev1.Event) error
 	metricsRegisterer   prometheus.Registerer
 	metricsInterval     time.Duration
@@ -108,6 +109,7 @@ type EventPublisher struct {
 	kafkaTopicRetention time.Duration
 	publishedTopics     map[string]bool
 	batchSize           int
+	billingConfigured   bool
 	publishCallback     func(context.Context, *privatev1.Event) error
 	payloadOneof        protoreflect.OneofDescriptor
 	payloadFields       map[string]protoreflect.FieldDescriptor
@@ -235,6 +237,12 @@ func (b *EventPublisherBuilder) SetListenRetryInterval(value time.Duration) *Eve
 // SetBatchSize sets the maximum number of changes fetched per drain. This is optional and defaults to 100.
 func (b *EventPublisherBuilder) SetBatchSize(value int) *EventPublisherBuilder {
 	b.batchSize = value
+	return b
+}
+
+// SetBillingConfigured indicates whether a billing provider is configured.
+func (b *EventPublisherBuilder) SetBillingConfigured(value bool) *EventPublisherBuilder {
+	b.billingConfigured = value
 	return b
 }
 
@@ -409,6 +417,7 @@ func (b *EventPublisherBuilder) Build() (result *EventPublisher, err error) {
 		existsSQL:           existsSQL,
 		listenSQL:           listenSQL,
 		batchSize:           b.batchSize,
+		billingConfigured:   b.billingConfigured,
 		publishCallback:     b.publishCallback,
 		payloadOneof:        payloadOneof,
 		payloadFields:       payloadFields,
@@ -778,15 +787,18 @@ func (p *EventPublisher) drain(ctx context.Context) (more bool, err error) {
 	// Convert each change once. Publishing uses this same event, so a change that
 	// cannot be converted fails here and is not converted a second time.
 	prepared := make([]preparedChange, len(changes))
-	seenTenants := make(map[string]struct{}, len(changes))
-	tenants := make([]string, 0, len(changes))
 	for i := range changes {
-		event, convErr := p.convertChange(&changes[i])
-		prepared[i] = preparedChange{change: &changes[i], event: event, err: convErr}
-		if convErr != nil {
+		prepared[i] = p.prepareChange(ctx, tx, &changes[i])
+	}
+
+	// Collect tenant names before either billing query so each uses one batch lookup.
+	seenTenants := make(map[string]struct{}, len(prepared))
+	tenants := make([]string, 0, len(prepared))
+	for _, item := range prepared {
+		if item.err != nil || item.event == nil {
 			continue
 		}
-		tenant, _, idErr := p.payloadIdentity(event)
+		tenant, _, idErr := p.payloadIdentity(item.event)
 		if idErr != nil || tenant == "" {
 			continue
 		}
@@ -796,14 +808,15 @@ func (p *EventPublisher) drain(ctx context.Context) (more bool, err error) {
 		seenTenants[tenant] = struct{}{}
 		tenants = append(tenants, tenant)
 	}
-
-	// One lookup for the batch. Every event for a tenant is stamped with the
-	// billing id stored on that tenant at publish time.
 	billingIDs, err := p.billingIDsByTenant(ctx, tx, tenants)
 	if err != nil {
 		return false, err
 	}
 	addDeletedTenantBillingIDs(prepared, billingIDs)
+	billingStates, err := p.billingStatesByTenant(ctx, tx, tenants)
+	if err != nil {
+		return false, err
+	}
 
 	// Process the changes:
 	for _, item := range prepared {
@@ -811,7 +824,7 @@ func (p *EventPublisher) drain(ctx context.Context) (more bool, err error) {
 			err = fmt.Errorf("publish aborted: %w", err)
 			return
 		}
-		err = p.processChange(ctx, tx, item.change, item.event, item.err, billingIDs)
+		err = p.processChange(ctx, tx, item.change, item.event, item.err, billingIDs, billingStates)
 		if err != nil {
 			return
 		}
@@ -839,7 +852,12 @@ func (p *EventPublisher) processChange(
 	event *privatev1.Event,
 	convErr error,
 	billingIDs map[string]string,
+	billingStates map[string]privatev1.TenantBillingState,
 ) error {
+	if event == nil && convErr == nil {
+		return p.deleteChange(ctx, tx, change.id)
+	}
+
 	// The drain converted this change once. A failure here is permanent: the row is
 	// logged, counted, and deleted so it cannot block the changes behind it.
 	if convErr != nil {
@@ -872,6 +890,7 @@ func (p *EventPublisher) processChange(
 	if billingID := billingIDs[tenant]; billingID != "" {
 		event.SetExternalBillingId(billingID)
 	}
+	event.SetBillingState(billingStates[tenant])
 	value, err := proto.Marshal(event)
 	if err != nil {
 		p.logger.ErrorContext(
@@ -1149,6 +1168,52 @@ func (p *EventPublisher) convertChange(change *eventPublisherChange) (event *pri
 	return
 }
 
+// prepareChange converts an outbox row to an event. Assignment changes are represented by the current tenant object.
+func (p *EventPublisher) prepareChange(ctx context.Context, tx pgx.Tx, change *eventPublisherChange) preparedChange {
+	if change.table != "tenant_billing_assignments" {
+		event, err := p.convertChange(change)
+		return preparedChange{change: change, event: event, err: err}
+	}
+	if len(change.data) == 0 {
+		return preparedChange{change: change, err: errors.New("change data is empty")}
+	}
+	var row eventPublisherObjectJson
+	if err := json.Unmarshal(change.data, &row); err != nil {
+		return preparedChange{change: change, err: fmt.Errorf("failed to unmarshal data: %w", err)}
+	}
+	if row.Tenant == "" {
+		return preparedChange{change: change, err: errors.New("assignment tenant is empty")}
+	}
+	var tenantData []byte
+	err := tx.QueryRow(ctx, `
+		select jsonb_build_object(
+			'id', id, 'name', name, 'tenant', tenant, 'creator', creator,
+			'creation_timestamp', creation_timestamp, 'deletion_timestamp', deletion_timestamp,
+			'finalizers', finalizers, 'labels', labels, 'annotations', annotations,
+			'version', version, 'data', data
+		)
+		from tenants where name = $1
+	`, row.Tenant).Scan(&tenantData)
+	if errors.Is(err, pgx.ErrNoRows) {
+		p.logger.WarnContext(
+			ctx,
+			"Tenant for billing assignment change no longer exists",
+			slog.String("tenant", row.Tenant),
+			slog.String("assignment_id", row.ID),
+		)
+		return preparedChange{change: change}
+	}
+	if err != nil {
+		return preparedChange{change: change, err: fmt.Errorf("failed to read tenant for assignment change: %w", err)}
+	}
+	tenantChange := *change
+	tenantChange.table = "tenants"
+	tenantChange.op = eventPublisherOpUpdate
+	tenantChange.data = tenantData
+	event, err := p.convertChange(&tenantChange)
+	return preparedChange{change: change, event: event, err: err}
+}
+
 // redactEvent removes from the event secrets that should not be written to Kafka.
 func (p *EventPublisher) redactEvent(event *privatev1.Event) {
 	switch {
@@ -1277,6 +1342,64 @@ func (p *EventPublisher) payloadIdentity(event *privatev1.Event) (objectTenant, 
 	return
 }
 
+func (p *EventPublisher) billingStatesByTenant(
+	ctx context.Context, tx pgx.Tx, tenants []string,
+) (map[string]privatev1.TenantBillingState, error) {
+	states := make(map[string]privatev1.TenantBillingState, len(tenants))
+	for _, tenant := range tenants {
+		states[tenant] = billingStateForAssignment(p.billingConfigured, false, "", "")
+	}
+	if len(tenants) == 0 {
+		return states, nil
+	}
+	rows, err := tx.Query(ctx, `
+		select a.tenant, coalesce(a.data->'status'->>'connection_state', ''),
+			coalesce(b.data->'status'->>'state', '')
+		from tenant_billing_assignments a
+		left join billing_accounts b on b.id = a.data->'spec'->'billing_account'->>'id'
+		where a.tenant = any($1::text[]) and a.data->'status'->>'effective_to_timestamp' is null
+	`, tenants)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read tenant billing states: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tenant, connectionState, accountState string
+		if err := rows.Scan(&tenant, &connectionState, &accountState); err != nil {
+			return nil, fmt.Errorf("failed to scan tenant billing state: %w", err)
+		}
+		states[tenant] = billingStateForAssignment(p.billingConfigured, true, connectionState, accountState)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read tenant billing states: %w", err)
+	}
+	return states, nil
+}
+
+func billingStateForAssignment(
+	billingConfigured, hasAssignment bool, connectionState, accountState string,
+) privatev1.TenantBillingState {
+	if !hasAssignment {
+		if billingConfigured {
+			return privatev1.TenantBillingState_TENANT_BILLING_STATE_NOT_ASSIGNED
+		}
+		return privatev1.TenantBillingState_TENANT_BILLING_STATE_BILLING_NOT_CONFIGURED
+	}
+	switch connectionState {
+	case privatev1.TenantBillingAssignmentConnectionState_TENANT_BILLING_ASSIGNMENT_CONNECTION_STATE_PENDING.String():
+		return privatev1.TenantBillingState_TENANT_BILLING_STATE_PENDING
+	case privatev1.TenantBillingAssignmentConnectionState_TENANT_BILLING_ASSIGNMENT_CONNECTION_STATE_CONNECTED.String():
+		if accountState != privatev1.BillingAccountState_BILLING_ACCOUNT_STATE_ACTIVE.String() {
+			return privatev1.TenantBillingState_TENANT_BILLING_STATE_ACCOUNT_INACTIVE
+		}
+		return privatev1.TenantBillingState_TENANT_BILLING_STATE_CONNECTED
+	case privatev1.TenantBillingAssignmentConnectionState_TENANT_BILLING_ASSIGNMENT_CONNECTION_STATE_FAILED.String():
+		return privatev1.TenantBillingState_TENANT_BILLING_STATE_FAILED
+	default:
+		return privatev1.TenantBillingState_TENANT_BILLING_STATE_UNSPECIFIED
+	}
+}
+
 // billingIDsByTenant returns the stored spec.external_billing_id for each tenant name. Tenants with no row or no id
 // are absent from the map.
 func (p *EventPublisher) billingIDsByTenant(
@@ -1311,12 +1434,10 @@ func (p *EventPublisher) billingIDsByTenant(
 	return ids, nil
 }
 
-// addDeletedTenantBillingIDs copies the billing id of each tenant deleted by this batch into the map. The tenant row is
-// already gone, so the delete change is the last place its id is recorded. Ids found in the database are kept, and
-// tenants without an id are left absent.
+// addDeletedTenantBillingIDs keeps the tenant's attribution token for delete events after its row is removed.
 func addDeletedTenantBillingIDs(changes []preparedChange, ids map[string]string) {
 	for _, change := range changes {
-		if change.err != nil || change.change.op != eventPublisherOpDelete {
+		if change.err != nil || change.event == nil || change.change.op != eventPublisherOpDelete {
 			continue
 		}
 		tenant := change.event.GetTenant()

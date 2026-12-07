@@ -24,6 +24,8 @@ import (
 	"github.com/IBM/sarama"
 	"github.com/go-logr/logr"
 
+	privatev1 "github.com/osac-project/osac/proto/gen/osac/private/v1"
+
 	"github.com/osac-project/osac-metering/internal/database"
 	"github.com/osac-project/osac-metering/internal/heartbeat"
 	"github.com/osac-project/osac-metering/internal/metrics"
@@ -243,6 +245,16 @@ func (r *Round) Once(ctx context.Context, tenant string, roundTime time.Time) er
 	)
 	if err != nil {
 		return err
+	}
+	billingState, _, err := database.LatestFactValue(
+		ctx, tx, tenant, database.BillingResourceType, tenant, database.BillingStateField,
+	)
+	if err != nil {
+		return err
+	}
+	if billingState != privatev1.TenantBillingState_TENANT_BILLING_STATE_CONNECTED.String() {
+		// Heartbeats name the account only while the tenant is connected to it.
+		billingID = ""
 	}
 	if err := r.compare(ctx, tx, tenant, progress, roundTime, billingID); err != nil {
 		return err
@@ -589,7 +601,8 @@ func tenantResources(
 }
 
 // metered reports whether a history row is a resource the round bills. The tenant billing
-// id is stored as history so later rounds can read it, and it is not a metered resource.
+// id and state are stored as history so later rounds can read them, and they are not metered
+// resources.
 func metered(key database.LedgerKey) bool {
 	return key.ResourceType != database.BillingResourceType
 }
