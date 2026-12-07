@@ -25,6 +25,7 @@ const ALLOWLISTED_REASONS = [
   'UNSUPPORTED',
   'AMBIGUOUS',
   'NOT_FOUND',
+  'BILLING_ACCOUNT_UNAVAILABLE',
 ];
 
 const encodeStringField = (fieldNumber: number, value: string): number[] => {
@@ -129,6 +130,7 @@ describe('mapBillingConnectError', () => {
     [Code.InvalidArgument, 'validation'],
     [Code.OutOfRange, 'validation'],
     [Code.Internal, 'unknown'],
+    [Code.Unimplemented, 'unimplemented'],
   ] as const)('maps Connect code %s to %s', (code, kind) => {
     expect(mapBillingConnectError(new ConnectError('private body', code))).toEqual({ kind });
   });
