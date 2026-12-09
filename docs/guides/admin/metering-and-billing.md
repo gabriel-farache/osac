@@ -190,16 +190,38 @@ Two paths connect them:
 
 ### External billing account id
 
-A tenant can carry its account id from your billing system. Set it on the tenant
-as `spec.external_billing_id` through the Fulfillment API, OSAC's management
-API. The field takes at most 256 characters. The Fulfillment API shows it to
-cloud provider admins; tenant users do not see it.
+The event publisher stamps each event with the tenant's private
+`spec.external_billing_id` and billing state, and metering copies the token to
+the heartbeat's `external_billing_account_id` while the state is `CONNECTED`
+and the token is non-empty. `CONNECTED` means the tenant's current assignment
+was validated against an `ACTIVE` billing account. Metering also copies the
+token when billing is off, the state is `BILLING_NOT_CONFIGURED`, and the
+tenant carries an explicit `spec.external_billing_id`; that case needs no
+assignment. The field is omitted otherwise: when the tenant has no current
+assignment and billing is on (`NOT_ASSIGNED`), when its assignment is
+`PENDING` or `FAILED`, when the account is inactive, when the token is empty,
+and when the tenant has no billing state. A manual `spec.external_billing_id`
+without an assignment is omitted when billing is on, because the state is then
+`NOT_ASSIGNED`.
 
-Metering copies the current value onto each new usage event as
-`external_billing_account_id`. Any reader granted the heartbeat topics can read
-the copied value. The field is absent when the tenant has no id. Treat the value
-as a routing label, a value the billing system uses to route the charge. Events
-already published keep the value they carried.
+A current assignment decides the state even when billing is turned off
+afterwards. If a tenant was linked while billing was configured, its
+`CONNECTED` assignment keeps sending the token until the assignment is
+replaced or closed.
+
+The value is the assignment's provider-agnostic attribution token, not the
+tenant id or a provider-native account id.
+
+The token is limited to 256 characters. An assignment create or update with a
+longer token fails with gRPC `INVALID_ARGUMENT`, and the error names the tenant
+external billing ID field and its limit. During billing account discovery, a tenant whose stored token fails this check is skipped with
+a warning, so one bad token does not stop discovery for other accounts or count
+as a provider outage.
+
+Any reader granted the heartbeat topics can read the copied value. Treat it as
+a routing label the billing system uses to route the charge. Reassignment
+affects only heartbeats produced afterward; already published events keep the
+value they carried.
 
 ## Worked example
 
@@ -255,6 +277,11 @@ breaker opens after `failureThreshold` failed pricing requests within
 These variables render only when `global.billing.provider` is set. Leave the
 provider unset and the chart renders no billing configuration at all; the
 catalog-pricing cache settings below are separate and always render.
+
+Only `provider.key` also reaches the event publisher, set there as
+`OSAC_BILLING_PROVIDER` and read for presence alone to choose the state a
+tenant without an assignment reports. The base URL, credential and tuning
+variables stay on the gRPC server.
 
 The credential never lives in values: name an existing Secret key in
 `credentialSecret`, and the chart mounts it into the gRPC server and passes

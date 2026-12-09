@@ -263,6 +263,32 @@ func (s *PrivateTenantsServer) Update(ctx context.Context,
 }
 
 func (s *PrivateTenantsServer) prepareDefaultRole(ctx context.Context, current, candidate *privatev1.Tenant) error {
+	// A public request cannot carry the private billing id, so a mask that replaces the whole spec would clear it.
+	if current != nil && isPublicAPIView(ctx) && current.GetSpec().HasExternalBillingId() {
+		if candidate.GetSpec() == nil {
+			candidate.SetSpec(&privatev1.TenantSpec{})
+		}
+		candidate.GetSpec().SetExternalBillingId(current.GetSpec().GetExternalBillingId())
+	}
+
+	if current != nil && (current.GetSpec().HasExternalBillingId() != candidate.GetSpec().HasExternalBillingId() ||
+		current.GetSpec().GetExternalBillingId() != candidate.GetSpec().GetExternalBillingId()) {
+		tx, err := database.TxFromContext(ctx)
+		if err != nil {
+			return err
+		}
+		var hasCurrentAssignment bool
+		if err = tx.QueryRow(ctx, `select exists (select 1 from tenant_billing_assignments
+			where tenant = $1 and data->'status'->>'effective_to_timestamp' is null)`, current.GetId()).
+			Scan(&hasCurrentAssignment); err != nil {
+			s.logger.ErrorContext(ctx, "Failed to check current tenant billing assignment", slog.Any("error", err))
+			return grpcstatus.Error(grpccodes.Internal, "failed to check current tenant billing assignment")
+		}
+		if hasCurrentAssignment {
+			return grpcstatus.Error(grpccodes.InvalidArgument,
+				"field 'spec.external_billing_id' cannot be changed while tenant has a current billing assignment")
+		}
+	}
 	ref := candidate.GetSpec().GetDefaultRole()
 	if ref == nil || proto.Equal(current.GetSpec().GetDefaultRole(), ref) {
 		return nil
