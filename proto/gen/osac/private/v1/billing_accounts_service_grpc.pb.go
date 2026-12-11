@@ -44,8 +44,11 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type BillingAccountsClient interface {
 	// Reads the configured billing provider's account list, refreshing the local record, then returns the discovered
-	// accounts. Fails with `BILLING_NOT_CONFIGURED` when billing is disabled and `UNAVAILABLE` when the provider
-	// cannot be reached; it never serves a stale list unmarked as current. Deployment-wide administrator access only.
+	// accounts. Records without a native identity are skipped and never assigned. An unreadable non-identity field is
+	// dropped and reported on the account. A duplicate provider external ID is reported through `status.warning_code`
+	// on the identifiable accounts. Discovery never modifies existing tenant billing assignments. Fails with
+	// `BILLING_NOT_CONFIGURED` when billing is disabled and `UNAVAILABLE` when the provider cannot be reached; it never
+	// serves a stale list unmarked as current. Deployment-wide administrator access only.
 	List(ctx context.Context, in *BillingAccountsListRequest, opts ...grpc.CallOption) (*BillingAccountsListResponse, error)
 	// Not implemented yet.
 	Get(ctx context.Context, in *BillingAccountsGetRequest, opts ...grpc.CallOption) (*BillingAccountsGetResponse, error)
@@ -120,8 +123,11 @@ func (c *billingAccountsClient) Delete(ctx context.Context, in *BillingAccountsD
 // for forward compatibility.
 type BillingAccountsServer interface {
 	// Reads the configured billing provider's account list, refreshing the local record, then returns the discovered
-	// accounts. Fails with `BILLING_NOT_CONFIGURED` when billing is disabled and `UNAVAILABLE` when the provider
-	// cannot be reached; it never serves a stale list unmarked as current. Deployment-wide administrator access only.
+	// accounts. Records without a native identity are skipped and never assigned. An unreadable non-identity field is
+	// dropped and reported on the account. A duplicate provider external ID is reported through `status.warning_code`
+	// on the identifiable accounts. Discovery never modifies existing tenant billing assignments. Fails with
+	// `BILLING_NOT_CONFIGURED` when billing is disabled and `UNAVAILABLE` when the provider cannot be reached; it never
+	// serves a stale list unmarked as current. Deployment-wide administrator access only.
 	List(context.Context, *BillingAccountsListRequest) (*BillingAccountsListResponse, error)
 	// Not implemented yet.
 	Get(context.Context, *BillingAccountsGetRequest) (*BillingAccountsGetResponse, error)
