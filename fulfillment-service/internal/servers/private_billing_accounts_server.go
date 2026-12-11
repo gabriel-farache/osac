@@ -411,52 +411,12 @@ func (s *PrivateBillingAccountsServer) storeAccounts(
 	}
 	defer tx.ReportError(&err)
 	providerKey := s.provider.Key()
-	warnings := billingAccountDuplicateExternalIDWarnings(accounts)
-	warningMessages := make(map[string]string, len(warnings))
-	fieldProblemCount := 0
-	const duplicateWarningMessage = "Another provider account reports the same external ID. Assignment validation will reject this account while the duplicate exists."
-	for _, account := range accounts {
-		ref := account.Ref.ID()
-		if ref == "" {
-			continue
-		}
-		_, duplicate := warnings[ref]
-		if account.Problem != nil && account.Problem.Code == billing.ProblemMalformedField {
-			fieldProblemCount++
-			if duplicate {
-				warningMessages[ref] = duplicateWarningMessage + " " + strings.TrimSuffix(account.Problem.Message, ".") + "."
-			} else {
-				warnings[ref] = account.Problem.Code
-				warningMessages[ref] = account.Problem.Message
-			}
-		} else if duplicate {
-			warningMessages[ref] = duplicateWarningMessage
-		}
-	}
+	warnings, warningMessages, fieldProblemCount := billingAccountWarnings(accounts)
 	observations, skipped, err := billingAccountObservations(providerKey, accounts, warnings, warningMessages, observedAt)
 	if err != nil {
 		return err
 	}
-	if skipped > 0 {
-		problemCounts := make(map[string]int)
-		for _, account := range accounts {
-			if account.Ref.ID() != "" || account.Problem == nil {
-				continue
-			}
-			problemCounts[account.Problem.Code]++
-		}
-		problemCodes := make([]string, 0, len(problemCounts))
-		for code, count := range problemCounts {
-			problemCodes = append(problemCodes, fmt.Sprintf("%s=%d", code, count))
-		}
-		sort.Strings(problemCodes)
-		s.logger.WarnContext(ctx, "Skipping provider billing records without a native identity",
-			slog.String("provider_key", providerKey), slog.Int("count", skipped), slog.Any("problem_codes", problemCodes))
-	}
-	if fieldProblemCount > 0 {
-		s.logger.WarnContext(ctx, "Provider billing records contain unreadable fields",
-			slog.String("provider_key", providerKey), slog.Int("count", fieldProblemCount))
-	}
+	s.logBillingDiscoveryWarnings(ctx, providerKey, accounts, skipped, fieldProblemCount)
 	type inventoryRow struct {
 		ID     string          `json:"id"`
 		Name   string          `json:"name"`
@@ -604,6 +564,30 @@ func (s *PrivateBillingAccountsServer) storeAccounts(
 	return nil
 }
 
+func (s *PrivateBillingAccountsServer) logBillingDiscoveryWarnings(ctx context.Context, providerKey string,
+	accounts []billing.Account, skipped, fieldProblemCount int) {
+	if skipped > 0 {
+		problemCounts := make(map[string]int)
+		for _, account := range accounts {
+			if account.Ref.ID() != "" || account.Problem == nil {
+				continue
+			}
+			problemCounts[account.Problem.Code]++
+		}
+		problemCodes := make([]string, 0, len(problemCounts))
+		for code, count := range problemCounts {
+			problemCodes = append(problemCodes, fmt.Sprintf("%s=%d", code, count))
+		}
+		sort.Strings(problemCodes)
+		s.logger.WarnContext(ctx, "Skipping provider billing records without a native identity",
+			slog.String("provider_key", providerKey), slog.Int("count", skipped), slog.Any("problem_codes", problemCodes))
+	}
+	if fieldProblemCount > 0 {
+		s.logger.WarnContext(ctx, "Provider billing records contain unreadable fields",
+			slog.String("provider_key", providerKey), slog.Int("count", fieldProblemCount))
+	}
+}
+
 func (s *PrivateBillingAccountsServer) lockLinkedBillingTenants(ctx context.Context, providerKey string) ([]string, error) {
 	tx, err := database.TxFromContext(ctx)
 	if err != nil {
@@ -742,6 +726,32 @@ func billingAccountObservations(providerKey string, accounts []billing.Account, 
 		observations[ref] = observed
 	}
 	return observations, skipped, nil
+}
+
+// billingAccountWarnings maps stored refs to duplicate and malformed-field warnings and counts malformed fields.
+func billingAccountWarnings(accounts []billing.Account) (warnings, warningMessages map[string]string, fieldProblemCount int) {
+	warnings = billingAccountDuplicateExternalIDWarnings(accounts)
+	warningMessages = make(map[string]string, len(warnings))
+	const duplicateWarningMessage = "Another provider account reports the same external ID. Assignment validation will reject this account while the duplicate exists."
+	for _, account := range accounts {
+		ref := account.Ref.ID()
+		if ref == "" {
+			continue
+		}
+		_, duplicate := warnings[ref]
+		if account.Problem != nil && account.Problem.Code == billing.ProblemMalformedField {
+			fieldProblemCount++
+			if duplicate {
+				warningMessages[ref] = duplicateWarningMessage + " " + strings.TrimSuffix(account.Problem.Message, ".") + "."
+			} else {
+				warnings[ref] = account.Problem.Code
+				warningMessages[ref] = account.Problem.Message
+			}
+		} else if duplicate {
+			warningMessages[ref] = duplicateWarningMessage
+		}
+	}
+	return warnings, warningMessages, fieldProblemCount
 }
 
 // billingAccountDuplicateExternalIDWarnings maps stored refs to a duplicate warning based on every record in the walk.
