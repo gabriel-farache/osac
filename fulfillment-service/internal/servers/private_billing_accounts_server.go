@@ -23,7 +23,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"buf.build/go/protovalidate"
 	"github.com/jackc/pgerrcode"
@@ -668,7 +667,7 @@ func billingAccountObservations(providerKey string, accounts []billing.Account,
 		// PostgreSQL stores neither field's bytes when they contain U+0000: jsonb rejects the escape and text
 		// rejects the byte, so the batch would fail after the walk as an internal error. Reject the walk as
 		// MALFORMED before any row is locked or changed, and never rewrite a representable byte.
-		if !representableProviderString(ref) || !representableProviderString(account.ExternalID) {
+		if !billing.RepresentableProviderString(ref) || !billing.RepresentableProviderString(account.ExternalID) {
 			return nil, billing.NewError(billing.ReasonMalformed, "ListAccounts", false, 0)
 		}
 		if _, duplicate := observations[ref]; duplicate || ref == "" {
@@ -686,12 +685,6 @@ func billingAccountObservations(providerKey string, accounts []billing.Account,
 		observations[ref] = observed
 	}
 	return observations, nil
-}
-
-// representableProviderString reports whether a provider-supplied value can be stored without rewriting it.
-// PostgreSQL jsonb and text both reject U+0000, and a protobuf string field requires valid UTF-8.
-func representableProviderString(value string) bool {
-	return utf8.ValidString(value) && !strings.ContainsRune(value, '\x00')
 }
 
 // billingAccountName never derives an identity from a mutable provider label/native reference.
