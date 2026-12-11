@@ -591,6 +591,69 @@ var _ = Describe("Private tenant billing assignments server", func() {
 		Entry("Get with complementary tenant scope", "Get", codes.NotFound),
 	)
 
+	DescribeTable("rejects a pre-assignment duplicate without creating an assignment row", func(method string) {
+		var accounts []billingfake.AccountSpec
+		clean := newAccount(&accounts, "", "", "ACTIVE")
+		duplicate := newAccount(&accounts, "dup-pre", "", "ACTIVE")
+		accounts = append(accounts, billingfake.AccountSpec{ID: "decoy", ExternalID: "dup-pre", State: billing.AccountActive})
+		fake := billingfake.New(billingfake.Scenario{Accounts: accounts})
+		server := build(fake.Provider())
+		var prior *privatev1.TenantBillingAssignment
+		if method == "Update" {
+			created, err := billingRPC(adminCtx(), server.Create, createRequest(testTenant, clean, "asg-clean"))
+			Expect(err).NotTo(HaveOccurred())
+			prior = created.GetObject()
+		}
+
+		var err error
+		if method == "Create" {
+			_, err = billingRPC(adminCtx(), server.Create, createRequest(testTenant, duplicate, "asg-dup"))
+		} else {
+			_, err = billingRPC(adminCtx(), server.Update, updateRequest(prior.GetId(), testTenant, duplicate))
+		}
+		Expect(status.Code(err)).To(Equal(codes.FailedPrecondition))
+		Expect(reason(err)).To(Equal(billing.ReasonAccountAmbiguous))
+		Expect(fake.Count("SetCorrelationValue")).To(BeZero())
+
+		current, listErr := billingRPC(adminCtx(), server.List, &privatev1.TenantBillingAssignmentsListRequest{})
+		Expect(listErr).NotTo(HaveOccurred())
+		if method == "Create" {
+			Expect(current.GetItems()).To(BeEmpty())
+		} else {
+			Expect(current.GetItems()).To(HaveLen(1))
+			Expect(proto.Equal(current.GetItems()[0], prior)).To(BeTrue(), "rejected Update preserves the current interval")
+		}
+	},
+		Entry("Create", "Create"),
+		Entry("Update", "Update"),
+	)
+
+	It("keeps a CONNECTED assignment unchanged when discovery later finds a duplicate", func() {
+		var accounts []billingfake.AccountSpec
+		account := newAccount(&accounts, "post-dup", "", "ACTIVE")
+		server := build(billingfake.New(billingfake.Scenario{Accounts: accounts}).Provider())
+		created, err := billingRPC(adminCtx(), server.Create, createRequest(testTenant, account, "asg-1"))
+		Expect(err).ToNot(HaveOccurred())
+		Expect(created.GetObject().GetStatus().GetConnectionState()).To(Equal(
+			privatev1.TenantBillingAssignmentConnectionState_TENANT_BILLING_ASSIGNMENT_CONNECTION_STATE_CONNECTED))
+		assignmentID := created.GetObject().GetId()
+		version := created.GetObject().GetMetadata().GetVersion()
+
+		accounts = append(accounts, billingfake.AccountSpec{ID: "decoy", ExternalID: "post-dup", State: billing.AccountActive})
+		discovery, err := NewPrivateBillingAccountsServer().SetLogger(logger).
+			SetProvider(billingfake.New(billingfake.Scenario{Accounts: accounts}).Provider()).Build()
+		Expect(err).NotTo(HaveOccurred())
+		_, err = billingRPC(adminCtx(), discovery.List, &privatev1.BillingAccountsListRequest{})
+		Expect(err).NotTo(HaveOccurred())
+
+		row, err := server.bindings.Get().SetId(assignmentID).Do(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(row.GetObject().GetStatus().GetConnectionState()).To(Equal(
+			privatev1.TenantBillingAssignmentConnectionState_TENANT_BILLING_ASSIGNMENT_CONNECTION_STATE_CONNECTED))
+		Expect(row.GetObject().GetMetadata().GetVersion()).To(Equal(version), "discovery must not rewrite assignments")
+		Expect(readAccount(server, account).GetStatus().GetWarningCode()).To(Equal("DUPLICATE_PROVIDER_EXTERNAL_ID"))
+	})
+
 	Describe("Create", func() {
 		It("rejects a dry-run before provider calls or any database change and still allows an ordinary Create", func() {
 			var accounts []billingfake.AccountSpec
