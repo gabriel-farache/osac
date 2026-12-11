@@ -91,6 +91,13 @@ type AccountProblem struct {
 	Message string
 }
 
+// Codes for AccountProblem.Code and warning codes.
+const (
+	ProblemMissingProviderID   = "MISSING_PROVIDER_ID"
+	ProblemMalformedField      = "MALFORMED_PROVIDER_FIELD"
+	WarningDuplicateExternalID = "DUPLICATE_PROVIDER_EXTERNAL_ID"
+)
+
 // AccountFilter narrows ListAccounts to exact matches; zero fields are ignored. When both are set an account must
 // match both.
 type AccountFilter struct {

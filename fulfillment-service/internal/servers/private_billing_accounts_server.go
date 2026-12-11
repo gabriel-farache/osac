@@ -421,7 +421,7 @@ func (s *PrivateBillingAccountsServer) storeAccounts(
 			continue
 		}
 		_, duplicate := warnings[ref]
-		if account.Problem != nil && account.Problem.Code == "MALFORMED_PROVIDER_FIELD" {
+		if account.Problem != nil && account.Problem.Code == billing.ProblemMalformedField {
 			fieldProblemCount++
 			if duplicate {
 				warningMessages[ref] = duplicateWarningMessage + " " + strings.TrimSuffix(account.Problem.Message, ".") + "."
@@ -440,17 +440,10 @@ func (s *PrivateBillingAccountsServer) storeAccounts(
 	if skipped > 0 {
 		problemCounts := make(map[string]int)
 		for _, account := range accounts {
-			if account.Ref.ID() != "" {
+			if account.Ref.ID() != "" || account.Problem == nil {
 				continue
 			}
-			code := "UNKNOWN"
-			if account.Problem != nil {
-				switch account.Problem.Code {
-				case "MISSING_PROVIDER_ID", "MALFORMED_PROVIDER_FIELD":
-					code = account.Problem.Code
-				}
-			}
-			problemCounts[code]++
+			problemCounts[account.Problem.Code]++
 		}
 		problemCodes := make([]string, 0, len(problemCounts))
 		for code, count := range problemCounts {
@@ -763,7 +756,7 @@ func billingAccountDuplicateExternalIDWarnings(accounts []billing.Account) map[s
 	for _, account := range accounts {
 		ref := account.Ref.ID()
 		if ref != "" && account.ExternalID != "" && counts[account.ExternalID] > 1 {
-			warnings[ref] = "DUPLICATE_PROVIDER_EXTERNAL_ID"
+			warnings[ref] = billing.WarningDuplicateExternalID
 		}
 	}
 	return warnings
