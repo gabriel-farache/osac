@@ -104,7 +104,7 @@ func decodeAccount(raw json.RawMessage) (account, []string) {
 	}
 	readScalar := func(field string, target *string) {
 		value, ok := fields[field]
-		if !ok {
+		if !ok || isJSONNull(value) {
 			return
 		}
 		if !readProviderString(value, target) {
