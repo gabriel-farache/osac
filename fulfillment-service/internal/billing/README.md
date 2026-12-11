@@ -49,9 +49,16 @@ Accounts and assignments use the standard `id`, `metadata`, `spec`, `status` env
   if multiple accounts report the same external ID. Administrators can inspect the reported
   values or filter on `this.status.provider_external_id` to find accounts reporting an exact
   value. A new observation reflects provider corrections; absence clears the observed ID.
-  Discovery records no conflict status and never overwrites, clears or generates an attribution
-  token. Assignment reports a provider value that differs from an established token as
-  `BILLING_CORRELATION_ID_CONFLICT`.
+  Discovery never overwrites, clears or generates an attribution token. Assignment reports a
+  provider value that differs from an established token as `BILLING_CORRELATION_ID_CONFLICT`.
+- Discovery handles each provider record independently. The adapter decides which provider fields
+  are readable; the core package records each outcome on the account as a problem. An account
+  without a usable native identity is not stored, but its external ID still counts for duplicate
+  detection. An account with other unreadable data is stored without that data, with
+  `status.warning_code` and `status.warning_message`. A provider external ID shared by several
+  accounts sets `DUPLICATE_PROVIDER_EXTERNAL_ID` on each stored account. Warnings are output-only:
+  they clear on the next clean walk and never change an existing assignment. Two records with the
+  same native identity fail the walk as `MALFORMED`.
 - Assignments use `metadata.tenant` for tenant ownership and a typed `spec.billing_account`
   reference, accepting `id`, `name` or both; both billing-account selectors must agree. Responses
   retain canonical identities even after tenant deletion. The owner is also recorded in the
@@ -97,9 +104,11 @@ uniqueness indexes, and validation triggers. Migration 161 creates `tenant_billi
 current-interval uniqueness, validation and reference triggers, and history protection. Neither table
 has a foreign key on the tenant, and the account reference is checked by trigger. Migration 162
 releases finalized tenant domains, 163 creates the deleted tenant identity store, and 164 holds the
-tenant-lifecycle triggers. Coordinate service/database cutover: old binaries require the old schema,
-and binaries expecting these tables require the new one. Stable correlation-related reason codes and
-provider-native `externalId` remain unchanged. This does not add an assignment-to-metering bridge.
+tenant-lifecycle triggers. Migration 171 permits the `warning_code` and `warning_message` account
+status fields; 160 is unchanged. Coordinate service/database cutover: old binaries require the old
+schema, and binaries expecting these tables require the new one. Stable correlation-related reason
+codes and provider-native `externalId` remain unchanged. This does not add an
+assignment-to-metering bridge.
 
 Discovery refreshes a supplied, nonempty `base_currency` from a non-older provider observation;
 empty or stale observations do not erase it. Three-letter currency codes are normalized to
@@ -115,7 +124,8 @@ zero carriers leaves the assignment `PENDING`. When a local token is retained, a
 external administrator sets the provider `externalId` to the
 `status.external_billing_account_id` shown by `BillingAccounts.List`, then re-submits same-account
 Update (or private Signal) to validate the unique match without replacing or retiming the interval.
-Foreign, multiple or inconsistent carriers fail with `ACCOUNT_AMBIGUOUS`. Fix duplicate external
+Foreign or inconsistent carriers, and duplicates present at assignment time, fail with
+`ACCOUNT_AMBIGUOUS`; a duplicate that appears later only sets the warning. Fix duplicate external
 IDs in the provider and retry; the next discovery refresh reflects the correction. A token already
 used by an assignment is not rotated by discovery. OSAC makes no provider account writes,
 regardless of vendor capabilities. `PENDING` requires manual provider-side remediation, and the
@@ -132,7 +142,8 @@ newer stored observation; a newer observation already stored, or a stored state 
 after the assignment read, can reject the request. A later observation of the selected account
 during the exact-carrier walk can also reject it if that observation is not active. The selected read
 and exact-carrier walk share one provider deadline and finish before business locks. This is
-assignment-time validation, not continuous provider monitoring.
+assignment-time validation, not continuous provider monitoring. `GetAccount` on an account the
+adapter cannot fully read fails with `MALFORMED` and a classified detail.
 
 Every billing unary RPC uses the ordinary ambient request transaction. Validation, provider, page,
 mapping or persistence failure rolls back all local changes; a failed outer commit returns
@@ -140,10 +151,11 @@ mapping or persistence failure rolls back all local changes; a failed outer comm
 `spec.external_billing_id`: discovery warns, skips that tenant's token sync and still commits the
 account inventory, so one provider value cannot stall the walk. The tenant keeps its previous token
 until a later sync succeeds. Discovery's full inventory, unseen sweep and requested page are
-atomic, and its per-process freshness window advances only after that commit succeeds. Provider
-reads may occupy a database connection but hold no business row locks. Assignment finalization
-locks the tenant, the complete original selected/previous account set in SQL id order, then the
-current interval; it rereads material inputs before merging observations or adopting a token.
+atomic, and its per-process freshness window advances only after that commit succeeds. Apart from
+duplicate native identity, per-record outcomes do not roll back the valid inventory. Provider reads
+may occupy a database connection but hold no business row locks. Assignment finalization locks the
+tenant, the complete original selected/previous account set in SQL id order, then the current
+interval; it rereads material inputs before merging observations or adopting a token.
 Changed snapshots and SQL deadlocks abort without hidden provider retries. One post-I/O, post-lock
 database clock sample, clamped to all-history boundaries, is used for both the old interval's end
 and its replacement's start. No durable billing operation lease or separate eligibility transaction

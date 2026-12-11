@@ -15,9 +15,12 @@ package m360
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/osac-project/osac/fulfillment-service/internal/billing"
 )
@@ -46,15 +49,11 @@ func (r *statusRef) name() string {
 	return r.Name
 }
 
-// normalize maps a wire account to billing.Account, failing MALFORMED when
-// the provider id is missing.
-func (a account) normalize(op string) (billing.Account, error) {
-	if a.ID == "" {
-		return billing.Account{}, &billing.Error{Reason: billing.ReasonMalformed, Op: op}
-	}
+// normalize maps a wire account to billing.Account and records unreadable fields.
+func (a account) normalize(malformedFields []string) billing.Account {
 	rawStatus := a.StatusRef.name()
 	approvalStatus := a.ApprovalStatusRef.name()
-	return billing.Account{
+	result := billing.Account{
 		Ref:            billing.NewAccountRef(a.ID),
 		Name:           a.Name,
 		ExternalID:     a.ExternalID,
@@ -62,8 +61,102 @@ func (a account) normalize(op string) (billing.Account, error) {
 		RawStatus:      rawStatus,
 		ApprovalStatus: approvalStatus,
 		// M360's AccountRecord has no currency field, so BaseCurrency stays empty rather than being invented.
-	}, nil
+	}
+	if len(malformedFields) == 0 {
+		return result
+	}
+	otherFields := make([]string, 0, len(malformedFields))
+	missingID := false
+	for _, field := range malformedFields {
+		if field == "Id" {
+			missingID = true
+			continue
+		}
+		otherFields = append(otherFields, field)
+	}
+	message := ""
+	code := billing.ProblemMalformedField
+	if missingID {
+		code = billing.ProblemMissingProviderID
+		message = "provider account Id is missing or unreadable"
+		if len(otherFields) > 0 {
+			message += "; provider fields could not be read: " + strings.Join(otherFields, ", ")
+		}
+	} else {
+		message = "provider fields could not be read: " + strings.Join(otherFields, ", ")
+	}
+	result.Problem = &billing.AccountProblem{Code: code, Message: message}
+	return result
 }
+
+// decodeAccount reads known fields independently so one malformed value cannot discard readable carriers.
+func decodeAccount(raw json.RawMessage) (account, []string) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return account{}, []string{"Id"}
+	}
+
+	var result account
+	var malformed []string
+	if value, ok := fields["Id"]; !ok || !readProviderString(value, &result.ID) || result.ID == "" {
+		result.ID = ""
+		malformed = append(malformed, "Id")
+	}
+	readScalar := func(field string, target *string) {
+		value, ok := fields[field]
+		if !ok || isJSONNull(value) {
+			return
+		}
+		if !readProviderString(value, target) {
+			malformed = append(malformed, field)
+			*target = ""
+		}
+	}
+	readScalar("Name", &result.Name)
+	readScalar("ExternalId", &result.ExternalID)
+	if value, ok := fields["Status__r"]; ok && !isJSONNull(value) {
+		status, valid := decodeStatusRef(value)
+		if !valid {
+			malformed = append(malformed, "Status__r")
+		} else {
+			result.StatusRef = status
+		}
+	}
+	if value, ok := fields["ApprovalStatus__r"]; ok && !isJSONNull(value) {
+		status, valid := decodeStatusRef(value)
+		if !valid {
+			malformed = append(malformed, "ApprovalStatus__r")
+		} else {
+			result.ApprovalStatusRef = status
+		}
+	}
+	return result, malformed
+}
+
+func decodeStatusRef(raw json.RawMessage) (*statusRef, bool) {
+	var fields map[string]json.RawMessage
+	if !utf8.Valid(raw) || json.Unmarshal(raw, &fields) != nil || fields == nil {
+		return nil, false
+	}
+	value, ok := fields["Name"]
+	if !ok {
+		return nil, false
+	}
+	var name string
+	if !readProviderString(value, &name) {
+		return nil, false
+	}
+	return &statusRef{Name: name}, true
+}
+
+func readProviderString(raw json.RawMessage, value *string) bool {
+	if !utf8.Valid(raw) || isJSONNull(raw) || json.Unmarshal(raw, value) != nil {
+		return false
+	}
+	return billing.RepresentableProviderString(*value)
+}
+
+func isJSONNull(raw json.RawMessage) bool { return strings.TrimSpace(string(raw)) == "null" }
 
 // statusSignal and approvalSignal are the only M360 Status__r/ApprovalStatus__r values recognized as active or
 // inactive; every other value, including empty or null, is neutral. Mapping the native shape onto OSAC's state is
@@ -115,7 +208,7 @@ func (a *adapter) ListAccounts(ctx context.Context, filter billing.AccountFilter
 	case filter.Name != "":
 		query.Set("q", filter.Name)
 	}
-	var resp envelope[pageData[account]]
+	var resp envelope[pageData[json.RawMessage]]
 	if err := a.client.getDiscovery(ctx, op, "/accounts", query, &resp); err != nil {
 		return billing.AccountPage{}, err
 	}
@@ -126,10 +219,8 @@ func (a *adapter) ListAccounts(ctx context.Context, filter billing.AccountFilter
 	}
 	result := billing.AccountPage{Accounts: make([]billing.Account, 0, len(resp.Data.Content)), Next: resp.Data.next()}
 	for _, item := range resp.Data.Content {
-		acct, err := item.normalize(op)
-		if err != nil {
-			return billing.AccountPage{}, err
-		}
+		wire, malformedFields := decodeAccount(item)
+		acct := wire.normalize(malformedFields)
 		if (filter.ExternalID == "" || acct.ExternalID == filter.ExternalID) &&
 			(filter.Name == "" || acct.Name == filter.Name) {
 			result.Accounts = append(result.Accounts, acct)
@@ -141,13 +232,18 @@ func (a *adapter) ListAccounts(ctx context.Context, filter billing.AccountFilter
 // GetAccount implements billing.Adapter.
 func (a *adapter) GetAccount(ctx context.Context, ref billing.AccountRef) (billing.Account, error) {
 	const op = "GetAccount"
-	var resp envelope[account]
+	var resp envelope[json.RawMessage]
 	if err := a.client.getDiscovery(ctx, op, "/accounts/"+url.PathEscape(ref.ID()), nil, &resp); err != nil {
 		return billing.Account{}, notFoundOn404(op, err)
 	}
-	acct, err := resp.Data.normalize(op)
-	if err != nil {
-		return billing.Account{}, err
+	wire, malformedFields := decodeAccount(*resp.Data)
+	acct := wire.normalize(malformedFields)
+	if acct.Problem != nil {
+		detail := billing.DetailMalformedField
+		if acct.Problem.Code == billing.ProblemMissingProviderID {
+			detail = billing.DetailMissingIdentity
+		}
+		return billing.Account{}, &billing.Error{Reason: billing.ReasonMalformed, Op: op, Detail: detail}
 	}
 	if acct.Ref != ref {
 		return billing.Account{}, &billing.Error{Reason: billing.ReasonMalformed, Op: op}
@@ -170,6 +266,6 @@ func (a *adapter) HealthCheck(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
 	defer cancel()
 	query := url.Values{"size": {"1"}}
-	var resp envelope[pageData[account]]
+	var resp envelope[pageData[json.RawMessage]]
 	return a.client.getDiscovery(ctx, "HealthCheck", "/accounts", query, &resp)
 }

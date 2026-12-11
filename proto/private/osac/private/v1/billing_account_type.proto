@@ -65,7 +65,8 @@ message BillingAccount {
 // Discovered accounts have no user-configurable desired state.
 message BillingAccountSpec {}
 
-// Last provider observations and locally retained attribution for a discovered account.
+// Last provider observations and locally retained attribution for a discovered account. The warning fields are
+// derived observations; `state` remains the eligibility axis.
 message BillingAccountStatus {
   // Adapter that discovered the account, such as `m360`. This is not the provider-native account identity.
   string provider_key = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -103,6 +104,16 @@ message BillingAccountStatus {
     (cleanapi.field).private = true,
     (google.api.field_behavior) = OUTPUT_ONLY
   ];
+
+  // Stable code for a provider-data problem that does not change eligibility. Empty when the last discovery saw
+  // nothing wrong; cleared on the next clean walk. Values: DUPLICATE_PROVIDER_EXTERNAL_ID (another provider account,
+  // including one OSAC cannot identify, reported the same external ID) and MALFORMED_PROVIDER_FIELD (a provider field
+  // could not be read and was dropped; the account was kept).
+  string warning_code = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Human-readable explanation of warning_code. Derived by OSAC, never a provider value. Empty when warning_code is
+  // empty.
+  string warning_message = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Platform-scoped reference to a discovered billing account by immutable OSAC id, stable name, or both.

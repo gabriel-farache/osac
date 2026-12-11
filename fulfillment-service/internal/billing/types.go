@@ -76,6 +76,7 @@ type Account struct {
 	Ref            AccountRef
 	Name           string
 	ExternalID     string
+	Problem        *AccountProblem
 	State          AccountState
 	RawStatus      string
 	ApprovalStatus string
@@ -83,6 +84,19 @@ type Account struct {
 	// (as with M360) or does not supply one for this account.
 	BaseCurrency string
 }
+
+// AccountProblem describes a provider account field that could not be read safely.
+type AccountProblem struct {
+	Code    string
+	Message string
+}
+
+// Codes for AccountProblem.Code and warning codes.
+const (
+	ProblemMissingProviderID   = "MISSING_PROVIDER_ID"
+	ProblemMalformedField      = "MALFORMED_PROVIDER_FIELD"
+	WarningDuplicateExternalID = "DUPLICATE_PROVIDER_EXTERNAL_ID"
+)
 
 // AccountFilter narrows ListAccounts to exact matches; zero fields are ignored. When both are set an account must
 // match both.

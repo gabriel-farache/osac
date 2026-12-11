@@ -202,12 +202,129 @@ var _ = Describe("M360 accounts", func() {
 			Expect(page.Accounts).To(HaveLen(2))
 		})
 
-		It("fails instead of dropping an account that has no id", func() {
+		It("returns an account without an id annotated and preserves its external ID", func() {
 			build(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte(listBody(0, true, `[{"Name":"Acme"}]`)))
+				_, _ = w.Write([]byte(listBody(0, true, `[{"Name":"Acme","ExternalId":"ext-1"}]`)))
 			})
-			_, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{})
-			Expect(reasonOf(err)).To(Equal(billing.ReasonMalformed))
+			page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(page.Accounts).To(HaveLen(1))
+			Expect(page.Accounts[0].Ref.ID()).To(BeEmpty())
+			Expect(page.Accounts[0].ExternalID).To(Equal("ext-1"))
+			Expect(page.Accounts[0].Problem).To(Equal(&billing.AccountProblem{
+				Code: "MISSING_PROVIDER_ID", Message: "provider account Id is missing or unreadable",
+			}))
+		})
+
+		DescribeTable("annotates unreadable known fields while retaining readable values",
+			func(item, wantCode, wantMessage, wantName, wantExternalID, wantStatus, wantApproval string) {
+				build(func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte(listBody(0, true, `[`+item+`]`)))
+				})
+				page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{})
+				Expect(err).ToNot(HaveOccurred())
+				Expect(page.Accounts).To(HaveLen(1))
+				account := page.Accounts[0]
+				Expect(account.Problem).ToNot(BeNil())
+				Expect(account.Problem.Code).To(Equal(wantCode))
+				Expect(account.Problem.Message).To(Equal(wantMessage))
+				Expect(account.Name).To(Equal(wantName))
+				Expect(account.ExternalID).To(Equal(wantExternalID))
+				Expect(account.RawStatus).To(Equal(wantStatus))
+				Expect(account.ApprovalStatus).To(Equal(wantApproval))
+			},
+			Entry("non-string Name", `{"Id":"a1","Name":7,"ExternalId":"ext-1","Status__r":{"Name":"Active"},"ApprovalStatus__r":{"Name":"Approved"}}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Name", "", "ext-1", "Active", "Approved"),
+			Entry("Name with U+0000", `{"Id":"a1","Name":"bad\u0000name","ExternalId":"ext-1"}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Name", "", "ext-1", "", ""),
+			Entry("non-string ExternalId", `{"Id":"a1","Name":"Acme","ExternalId":7}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: ExternalId", "Acme", "", "", ""),
+			Entry("ExternalId with U+0000", `{"Id":"a1","Name":"Acme","ExternalId":"bad\u0000value"}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: ExternalId", "Acme", "", "", ""),
+			Entry("non-object Status__r", `{"Id":"a1","ExternalId":"ext-1","Status__r":7}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Status__r", "", "ext-1", "", ""),
+			Entry("non-string Status__r Name", `{"Id":"a1","ExternalId":"ext-1","Status__r":{"Name":7}}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Status__r", "", "ext-1", "", ""),
+			Entry("non-object ApprovalStatus__r", `{"Id":"a1","ExternalId":"ext-1","ApprovalStatus__r":[]}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: ApprovalStatus__r", "", "ext-1", "", ""),
+			Entry("non-string ApprovalStatus__r Name", `{"Id":"a1","ExternalId":"ext-1","ApprovalStatus__r":{"Name":null}}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: ApprovalStatus__r", "", "ext-1", "", ""),
+			Entry("stable order for multiple fields", `{"Id":"a1","Name":7,"ExternalId":8,"ApprovalStatus__r":{},"Status__r":[]}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Name, ExternalId, Status__r, ApprovalStatus__r", "", "", "", ""),
+			Entry("missing identity and other fields", `{"Id":null,"Name":7,"ExternalId":"ext-1"}`,
+				"MISSING_PROVIDER_ID", "provider account Id is missing or unreadable; provider fields could not be read: Name", "", "ext-1", "", ""),
+			Entry("Id with U+0000", `{"Id":"bad\u0000id","ExternalId":"ext-1"}`,
+				"MISSING_PROVIDER_ID", "provider account Id is missing or unreadable", "", "ext-1", "", ""),
+			Entry("Status__r Name with U+0000", `{"Id":"a1","ExternalId":"ext-1","Status__r":{"Name":"bad\u0000status"}}`,
+				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Status__r", "", "ext-1", "", ""),
+		)
+
+		DescribeTable("treats a JSON null optional scalar as absent",
+			func(item, wantName, wantExternalID string) {
+				build(func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte(listBody(0, true, `[`+item+`]`)))
+				})
+				page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{})
+				Expect(err).ToNot(HaveOccurred())
+				Expect(page.Accounts).To(HaveLen(1))
+				Expect(page.Accounts[0].Ref.ID()).To(Equal("a1"))
+				Expect(page.Accounts[0].Name).To(Equal(wantName))
+				Expect(page.Accounts[0].ExternalID).To(Equal(wantExternalID))
+				Expect(page.Accounts[0].Problem).To(BeNil())
+			},
+			Entry("null Name", `{"Id":"a1","Name":null,"ExternalId":"ext-1"}`, "", "ext-1"),
+			Entry("null ExternalId", `{"Id":"a1","Name":"Acme","ExternalId":null}`, "Acme", ""),
+			Entry("both null", `{"Id":"a1","Name":null,"ExternalId":null}`, "", ""),
+		)
+
+		It("retains empty optional scalar fields and ignores unknown properties", func() {
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(listBody(0, true, `[{"Id":"a1","Name":"","ExternalId":"","Other":7}]`)))
+			})
+			page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(page.Accounts).To(HaveLen(1))
+			Expect(page.Accounts[0].Problem).To(BeNil())
+		})
+
+		It("classifies invalid UTF-8 as a malformed field without losing the identity", func() {
+			badName := string([]byte{'"', 0xff, '"'})
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				body := listBody(0, true, `[{"Id":"a1","Name":`+badName+`,"ExternalId":"ext-1"}]`)
+				_, _ = w.Write([]byte(body))
+			})
+			page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(page.Accounts).To(HaveLen(1))
+			Expect(page.Accounts[0].Ref.ID()).To(Equal("a1"))
+			Expect(page.Accounts[0].Name).To(BeEmpty())
+			Expect(page.Accounts[0].ExternalID).To(Equal("ext-1"))
+			Expect(page.Accounts[0].Problem.Code).To(Equal("MALFORMED_PROVIDER_FIELD"))
+			Expect(page.Accounts[0].Problem.Message).To(Equal("provider fields could not be read: Name"))
+		})
+
+		It("classifies invalid UTF-8 Id as missing and retains readable fields", func() {
+			badID := string([]byte{'"', 0xff, '"'})
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				body := listBody(0, true, `[{"Id":`+badID+`,"ExternalId":"ext-1"}]`)
+				_, _ = w.Write([]byte(body))
+			})
+			page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(page.Accounts).To(HaveLen(1))
+			Expect(page.Accounts[0].Ref.ID()).To(BeEmpty())
+			Expect(page.Accounts[0].ExternalID).To(Equal("ext-1"))
+			Expect(page.Accounts[0].Problem.Code).To(Equal("MISSING_PROVIDER_ID"))
+		})
+
+		It("keeps filtering against readable fields on malformed records", func() {
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(listBody(0, true, `[{"Id":"a1","Name":7,"ExternalId":"ext-1"}]`)))
+			})
+			page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{ExternalID: "ext-1"}, billing.Page{})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(page.Accounts).To(HaveLen(1))
+			Expect(page.Accounts[0].Problem.Code).To(Equal("MALFORMED_PROVIDER_FIELD"))
 		})
 
 		It("fails instead of returning no accounts when the body is not an M360 page", func() {
@@ -279,7 +396,7 @@ var _ = Describe("M360 accounts", func() {
 		})
 
 		DescribeTable("rejects an invalid returned identity without exposing account data",
-			func(idField string) {
+			func(idField, wantError string) {
 				build(func(w http.ResponseWriter, _ *http.Request) {
 					_, _ = w.Write([]byte(dataBody(`{` + idField + `"ExternalId":"foreign-correlation"}`)))
 				})
@@ -288,22 +405,42 @@ var _ = Describe("M360 accounts", func() {
 
 				acct, err := adapter.GetAccount(ctx, ref)
 				Expect(reasonOf(err)).To(Equal(billing.ReasonMalformed))
-				Expect(err).To(MatchError("billing GetAccount: MALFORMED"))
+				Expect(err).To(MatchError(wantError))
 				Expect(acct).To(Equal(billing.Account{}))
 
 				value, found, err := adapter.CorrelationValue(ctx, ref)
 				Expect(reasonOf(err)).To(Equal(billing.ReasonMalformed))
-				Expect(err).To(MatchError("billing GetAccount: MALFORMED"))
+				Expect(err).To(MatchError(wantError))
 				Expect(value).To(BeEmpty())
 				Expect(found).To(BeFalse())
 				Expect(fake.hits.Load()).To(Equal(int32(2)), "one GET per lookup")
 			},
-			Entry("missing Id", ""),
-			Entry("empty Id", `"Id":"",`),
-			Entry("null Id", `"Id":null,`),
-			Entry("non-string Id", `"Id":123,`),
-			Entry("mismatched Id", `"Id":"foreign-native-id",`),
+			Entry("missing Id", "", "billing GetAccount: MALFORMED (missing provider id)"),
+			Entry("empty Id", `"Id":"",`, "billing GetAccount: MALFORMED (missing provider id)"),
+			Entry("null Id", `"Id":null,`, "billing GetAccount: MALFORMED (missing provider id)"),
+			Entry("non-string Id", `"Id":123,`, "billing GetAccount: MALFORMED (missing provider id)"),
+			Entry("mismatched Id", `"Id":"foreign-native-id",`, "billing GetAccount: MALFORMED"),
 		)
+
+		It("accepts a null ExternalId on GetAccount as an absent value", func() {
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(dataBody(`{"Id":"a1","ExternalId":null}`)))
+			})
+			acct, err := adapter.GetAccount(context.Background(), billing.NewAccountRef("a1"))
+			Expect(err).ToNot(HaveOccurred())
+			Expect(acct.Problem).To(BeNil())
+			Expect(acct.ExternalID).To(BeEmpty())
+		})
+
+		It("returns a classified error instead of a degraded account for malformed fields", func() {
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(dataBody(`{"Id":"a1","Name":7,"ExternalId":"ext-1"}`)))
+			})
+			acct, err := adapter.GetAccount(context.Background(), billing.NewAccountRef("a1"))
+			Expect(reasonOf(err)).To(Equal(billing.ReasonMalformed))
+			Expect(err).To(MatchError("billing GetAccount: MALFORMED (unreadable provider field)"))
+			Expect(acct).To(Equal(billing.Account{}))
+		})
 
 		It("tells a missing account (NOT_FOUND) apart from other failures", func() {
 			build(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(404) })
@@ -338,19 +475,26 @@ var _ = Describe("M360 accounts", func() {
 		})
 
 		DescribeTable("preserves correlation bytes and distinguishes null or empty from nonempty reads",
-			func(wireValue, want string, present bool) {
+			func(wireValue, want string, present bool, wantError string) {
 				build(func(w http.ResponseWriter, _ *http.Request) {
 					_, _ = w.Write([]byte(dataBody(`{"Id":"a1","ExternalId":` + wireValue + `}`)))
 				})
 				value, found, err := adapter.CorrelationValue(context.Background(), billing.NewAccountRef("a1"))
+				if wantError != "" {
+					Expect(reasonOf(err)).To(Equal(billing.ReasonMalformed))
+					Expect(err).To(MatchError(wantError))
+					Expect(value).To(BeEmpty())
+					Expect(found).To(BeFalse())
+					return
+				}
 				Expect(err).ToNot(HaveOccurred())
 				Expect(value).To(Equal(want))
 				Expect(found).To(Equal(present))
 			},
-			Entry("null", `null`, "", false),
-			Entry("empty", `""`, "", false),
-			Entry("whitespace remains raw for the resolver to classify", `" \t"`, " \t", true),
-			Entry("padded established value", `" value\t"`, " value\t", true),
+			Entry("null is an absent field", `null`, "", false, ""),
+			Entry("empty", `""`, "", false, ""),
+			Entry("whitespace remains raw for the resolver to classify", `" \t"`, " \t", true, ""),
+			Entry("padded established value", `" value\t"`, " value\t", true, ""),
 		)
 
 		It("propagates lookup failure from CorrelationValue", func() {
@@ -422,6 +566,13 @@ var _ = Describe("M360 accounts", func() {
 				_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":"X"}],"data":null}`))
 			})
 			Expect(reasonOf(adapter.HealthCheck(context.Background()))).To(Equal(billing.ReasonMalformed))
+		})
+
+		It("validates only the envelope, not account item fields", func() {
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(listBody(0, true, `[{"Id":"a1","Name":7}]`)))
+			})
+			Expect(adapter.HealthCheck(context.Background())).To(Succeed())
 		})
 
 		It("gives up quickly on a hung provider", func() {

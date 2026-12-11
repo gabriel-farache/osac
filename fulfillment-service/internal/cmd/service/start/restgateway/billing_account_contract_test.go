@@ -136,8 +136,10 @@ var _ = Describe("Billing account final API contract", func() {
 				Expect(observed.HasOptionalKeyword()).To(BeTrue())
 				Expect(observed.HasPresence()).To(BeTrue())
 				if layer.name == "private" {
-					Expect(d.Fields().Len()).To(Equal(8))
+					Expect(d.Fields().Len()).To(Equal(10))
 					field(d, "provider_account_reference", 7, protoreflect.StringKind)
+					outputOnly(field(d, "warning_code", 9, protoreflect.StringKind))
+					outputOnly(field(d, "warning_message", 10, protoreflect.StringKind))
 				} else {
 					Expect(d.Fields().Len()).To(Equal(7))
 					Expect(d.Fields().ByName("provider_account_reference")).To(BeNil())

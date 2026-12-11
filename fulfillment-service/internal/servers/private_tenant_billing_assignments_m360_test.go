@@ -474,6 +474,28 @@ var _ = Describe("Private tenant billing assignments with the real M360 adapter"
 		Expect(observedAt).To(BeTemporally("==", seededAt))
 	})
 
+	It("rejects a degraded selected account as MALFORMED and creates no assignment row", func() {
+		seededAt = seedAccount(accountID, nativeOne, "corr-degraded")
+		// A NUL in Name is a malformed provider field, so GetAccount fails before any correlation scan.
+		startStub(billingfake.Scenario{Accounts: []billingfake.AccountSpec{
+			{ID: nativeOne, Name: "Acme\x00", ExternalID: "corr-degraded", RawStatus: "Active", ApprovalStatus: "Approved"},
+		}})
+
+		_, err := billingRPC(adminCtx(), server.Create, createRequest(testTenant, accountID, "asg-1"))
+		Expect(status.Code(err)).To(Equal(codes.FailedPrecondition))
+		Expect(reason(err)).To(Equal(string(billing.ReasonMalformed)))
+		Expect(err.Error()).NotTo(ContainSubstring("corr-degraded"))
+		Expect(stub.Count("ListAccounts")).To(BeZero(), "a degraded account must be rejected before correlation resolution")
+		Expect(stub.Writes()).To(BeEmpty())
+
+		var count int
+		Expect(testPool.QueryRow(ctx, `select count(*) from tenant_billing_assignments`).Scan(&count)).To(Succeed())
+		Expect(count).To(BeZero())
+		state, observedAt := storedObservation(accountID)
+		Expect(state).To(Equal(mapBillingAccountState("ACTIVE").String()))
+		Expect(observedAt).To(BeTemporally("==", seededAt))
+	})
+
 	It("keeps an adopted attribution token out of the debug SQL log", func() {
 		const expectedToken = "provider-token-for-sql-log-check"
 		stub = billingstub.New(billingfake.Scenario{Accounts: []billingfake.AccountSpec{activeAccount(nativeOne, "Acme", expectedToken)}})

@@ -18,6 +18,7 @@ import (
 	"errors"
 
 	. "github.com/onsi/ginkgo/v2/dsl/core"
+	. "github.com/onsi/ginkgo/v2/dsl/table"
 	. "github.com/onsi/gomega"
 
 	"github.com/osac-project/osac/fulfillment-service/internal/billing"
@@ -218,4 +219,28 @@ var _ = Describe("CountAccountsWithExternalID", func() {
 		Expect(count).To(Equal(3), "the count is exact: a caller must be able to tell one match from many")
 		Expect(adapter.served).To(Equal(3))
 	})
+
+	It("counts malformed accounts when their external ID remains readable", func() {
+		account := billing.Account{
+			Ref: billing.NewAccountRef("acct-1"), ExternalID: "ext-1",
+			Problem: &billing.AccountProblem{Code: "MISSING_PROVIDER_ID", Message: "provider account Id is missing or unreadable"},
+		}
+		adapter := &pagedAdapter{pages: []billing.AccountPage{{Accounts: []billing.Account{account}}}}
+		count, err := billing.CountAccountsWithExternalID(context.Background(), adapter, "ext-1")
+		Expect(err).ToNot(HaveOccurred())
+		Expect(count).To(Equal(1))
+	})
+})
+
+var _ = Describe("RepresentableProviderString", func() {
+	DescribeTable("checks provider values without rewriting them",
+		func(value string, want bool) {
+			Expect(billing.RepresentableProviderString(value)).To(Equal(want))
+		},
+		Entry("ordinary text", "external-1", true),
+		Entry("printable Unicode", "外部-✓", true),
+		Entry("empty value", "", true),
+		Entry("NUL", "bad\x00value", false),
+		Entry("invalid UTF-8", string([]byte{0xff}), false),
+	)
 })
