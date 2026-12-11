@@ -49,6 +49,16 @@ var _ = Describe("Error", func() {
 		Expect(err.Error()).To(Equal("billing GetAccount: MALFORMED"))
 		Expect(err.HTTPStatus()).To(Equal(418))
 	})
+
+	DescribeTable("renders only fixed classified details",
+		func(detail billing.Detail, want string) {
+			err := &billing.Error{Reason: billing.ReasonMalformed, Op: "GetAccount", Detail: detail}
+			Expect(err.Error()).To(Equal(want))
+		},
+		Entry("no detail", billing.DetailNone, "billing GetAccount: MALFORMED"),
+		Entry("missing identity", billing.DetailMissingIdentity, "billing GetAccount: MALFORMED (missing provider id)"),
+		Entry("malformed field", billing.DetailMalformedField, "billing GetAccount: MALFORMED (unreadable provider field)"),
+	)
 })
 
 var _ = Describe("Opaque refs", func() {
