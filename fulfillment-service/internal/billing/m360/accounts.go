@@ -75,9 +75,9 @@ func (a account) normalize(malformedFields []string) billing.Account {
 		otherFields = append(otherFields, field)
 	}
 	message := ""
-	code := "MALFORMED_PROVIDER_FIELD"
+	code := billing.ProblemMalformedField
 	if missingID {
-		code = "MISSING_PROVIDER_ID"
+		code = billing.ProblemMissingProviderID
 		message = "provider account Id is missing or unreadable"
 		if len(otherFields) > 0 {
 			message += "; provider fields could not be read: " + strings.Join(otherFields, ", ")
@@ -240,7 +240,7 @@ func (a *adapter) GetAccount(ctx context.Context, ref billing.AccountRef) (billi
 	acct := wire.normalize(malformedFields)
 	if acct.Problem != nil {
 		detail := billing.DetailMalformedField
-		if acct.Problem.Code == "MISSING_PROVIDER_ID" {
+		if acct.Problem.Code == billing.ProblemMissingProviderID {
 			detail = billing.DetailMissingIdentity
 		}
 		return billing.Account{}, &billing.Error{Reason: billing.ReasonMalformed, Op: op, Detail: detail}
