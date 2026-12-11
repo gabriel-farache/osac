@@ -81,6 +81,16 @@ func billingStore(ctx context.Context, server *PrivateBillingAccountsServer, acc
 	return err
 }
 
+type staticBillingAccountsAdapter struct {
+	billing.Adapter
+	accounts []billing.Account
+}
+
+func (a *staticBillingAccountsAdapter) ListAccounts(context.Context, billing.AccountFilter, billing.Page) (
+	billing.AccountPage, error) {
+	return billing.AccountPage{Accounts: a.accounts}, nil
+}
+
 type billingDiscoveryCountingTx struct {
 	database.Tx
 	statements int
@@ -506,6 +516,8 @@ var _ = Describe("Private billing accounts server", func() {
 	})
 
 	It("stores duplicate provider external IDs on both discovered accounts", func() {
+		const duplicateMessage = "Another provider account reports the same external ID. " +
+			"Assignment validation will reject this account while the duplicate exists."
 		fake := billingfake.New(billingfake.Scenario{Accounts: []billingfake.AccountSpec{
 			{ID: "acct-1", ExternalID: "dup-1", State: billing.AccountActive},
 			{ID: "acct-2", ExternalID: "dup-1", State: billing.AccountActive},
@@ -515,7 +527,160 @@ var _ = Describe("Private billing accounts server", func() {
 		Expect(response.GetItems()).To(HaveLen(2))
 		for _, item := range response.GetItems() {
 			Expect(item.GetStatus().GetExternalBillingAccountId()).To(Equal("dup-1"))
+			Expect(item.GetStatus().GetWarningCode()).To(Equal("DUPLICATE_PROVIDER_EXTERNAL_ID"))
+			Expect(item.GetStatus().GetWarningMessage()).To(Equal(duplicateMessage))
 		}
+	})
+
+	DescribeTable("stores provider billing warnings", func(accounts []billing.Account, want map[string]struct {
+		code, message string
+	}, wantLog string) {
+		adapter := &staticBillingAccountsAdapter{accounts: accounts}
+		server, logs := buildWithLogs(billing.NewProvider(billingfake.Key, adapter, nil))
+		response, err := list(server, nil)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(response.GetItems()).To(HaveLen(len(want)))
+		Expect(storedCount()).To(Equal(len(want)))
+		Expect(server.lastDiscoveryFailure).To(BeZero())
+
+		seen := make(map[string]bool, len(want))
+		for _, item := range response.GetItems() {
+			ref := item.GetStatus().GetProviderAccountReference()
+			expected, ok := want[ref]
+			Expect(ok).To(BeTrue(), "unexpected stored provider reference %q", ref)
+			seen[ref] = true
+			Expect(item.GetStatus().GetWarningCode()).To(Equal(expected.code))
+			Expect(item.GetStatus().GetWarningMessage()).To(Equal(expected.message))
+		}
+		Expect(seen).To(HaveLen(len(want)))
+		if wantLog != "" {
+			Expect(logs.String()).To(ContainSubstring(wantLog))
+		}
+		if wantLog == "Skipping provider billing records without a native identity" {
+			Expect(strings.Count(logs.String(), wantLog)).To(Equal(1))
+			Expect(logs.String()).To(ContainSubstring(`"provider_key":"fake"`))
+			Expect(logs.String()).To(ContainSubstring(`"count":1`))
+			Expect(logs.String()).To(ContainSubstring(`"problem_codes":["MISSING_PROVIDER_ID=1"]`))
+			Expect(logs.String()).NotTo(ContainSubstring("shared"))
+			Expect(logs.String()).NotTo(ContainSubstring("private-name"))
+		}
+	},
+		Entry("skips an identity-less record and counts its external ID",
+			[]billing.Account{
+				{Ref: billing.NewAccountRef("stored"), ExternalID: "shared", State: billing.AccountActive},
+				{Ref: billing.NewAccountRef(""), Name: "private-name", ExternalID: "shared",
+					Problem: &billing.AccountProblem{Code: "MISSING_PROVIDER_ID", Message: "missing identity"}},
+			},
+			map[string]struct{ code, message string }{
+				"stored": {"DUPLICATE_PROVIDER_EXTERNAL_ID", "Another provider account reports the same external ID. " +
+					"Assignment validation will reject this account while the duplicate exists."},
+			}, "Skipping provider billing records without a native identity"),
+		Entry("stores a field-degraded account and names the field",
+			[]billing.Account{
+				{Ref: billing.NewAccountRef("degraded"), State: billing.AccountUnknown,
+					Problem: &billing.AccountProblem{Code: "MALFORMED_PROVIDER_FIELD",
+						Message: "provider fields could not be read: Name, Status__r"}},
+				{Ref: billing.NewAccountRef("valid"), State: billing.AccountActive},
+			},
+			map[string]struct{ code, message string }{
+				"degraded": {"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Name, Status__r"},
+				"valid":    {},
+			}, "Provider billing records contain unreadable fields"),
+		Entry("keeps the duplicate code and includes the field problem",
+			[]billing.Account{
+				{Ref: billing.NewAccountRef("degraded"), ExternalID: "shared", State: billing.AccountUnknown,
+					Problem: &billing.AccountProblem{Code: "MALFORMED_PROVIDER_FIELD", Message: "provider fields could not be read: Name"}},
+				{Ref: billing.NewAccountRef("other"), ExternalID: "shared", State: billing.AccountActive},
+			},
+			map[string]struct{ code, message string }{
+				"degraded": {"DUPLICATE_PROVIDER_EXTERNAL_ID", "Another provider account reports the same external ID. " +
+					"Assignment validation will reject this account while the duplicate exists. provider fields could not be read: Name."},
+				"other": {"DUPLICATE_PROVIDER_EXTERNAL_ID", "Another provider account reports the same external ID. " +
+					"Assignment validation will reject this account while the duplicate exists."},
+			}, ""),
+	)
+
+	It("rejects duplicate native identities as malformed", func() {
+		_, _, err := billingAccountObservations("fake", []billing.Account{
+			{Ref: billing.NewAccountRef("acct-1")}, {Ref: billing.NewAccountRef("acct-1")},
+		}, nil, nil, time.Now())
+		var billingErr *billing.Error
+		Expect(errors.As(err, &billingErr)).To(BeTrue())
+		Expect(billingErr.Reason).To(Equal(billing.ReasonMalformed))
+		Expect(string(billingErr.Detail)).To(Equal("duplicate provider identity"))
+	})
+
+	It("clears warnings once after provider correction and leaves a clean replay unchanged", func() {
+		adapter := &staticBillingAccountsAdapter{accounts: []billing.Account{
+			{Ref: billing.NewAccountRef("acct-1"), ExternalID: "shared", State: billing.AccountUnknown,
+				Problem: &billing.AccountProblem{Code: "MALFORMED_PROVIDER_FIELD", Message: "provider fields could not be read: Name"}},
+			{Ref: billing.NewAccountRef("acct-2"), ExternalID: "shared", State: billing.AccountActive},
+		}}
+		server := build(billing.NewProvider(billingfake.Key, adapter, nil))
+		first, err := list(server, nil)
+		Expect(err).ToNot(HaveOccurred())
+		find := func(response *privatev1.BillingAccountsListResponse, ref string) *privatev1.BillingAccount {
+			for _, item := range response.GetItems() {
+				if item.GetStatus().GetProviderAccountReference() == ref {
+					return item
+				}
+			}
+			Fail("billing account reference not found: " + ref)
+			return nil
+		}
+		before := find(first, "acct-1")
+		beforeVersion := before.GetMetadata().GetVersion()
+		Expect(before.GetStatus().GetWarningCode()).To(Equal("DUPLICATE_PROVIDER_EXTERNAL_ID"))
+		Expect(before.GetStatus().GetWarningMessage()).To(ContainSubstring("provider fields could not be read: Name"))
+
+		adapter.accounts = []billing.Account{
+			{Ref: billing.NewAccountRef("acct-1"), ExternalID: "corrected-1", State: billing.AccountActive},
+			{Ref: billing.NewAccountRef("acct-2"), ExternalID: "corrected-2", State: billing.AccountActive},
+		}
+		server.lastDiscovery = time.Time{}
+		corrected, err := list(server, nil)
+		Expect(err).ToNot(HaveOccurred())
+		after := find(corrected, "acct-1")
+		Expect(after.GetId()).To(Equal(before.GetId()))
+		Expect(after.GetStatus().GetWarningCode()).To(BeEmpty())
+		Expect(after.GetStatus().GetWarningMessage()).To(BeEmpty())
+		Expect(after.GetMetadata().GetVersion()).To(Equal(beforeVersion + 1))
+
+		observedAt := after.GetStatus().GetStateObservationTimestamp().AsTime()
+		Expect(billingStore(ctx, server, adapter.accounts, observedAt)).To(Succeed())
+		cleanReplay, err := list(server, nil)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(find(cleanReplay, "acct-1").GetMetadata().GetVersion()).To(Equal(after.GetMetadata().GetVersion()))
+	})
+
+	It("does not change a warning on a same-timestamp replay", func() {
+		server := build(billingfake.New(billingfake.Scenario{}).Provider())
+		at := time.Now().UTC().Truncate(time.Microsecond)
+		accounts := []billing.Account{
+			{Ref: billing.NewAccountRef("acct-1"), ExternalID: "shared", State: billing.AccountActive},
+			{Ref: billing.NewAccountRef("acct-2"), ExternalID: "shared", State: billing.AccountActive},
+		}
+		Expect(billingStore(ctx, server, accounts, at)).To(Succeed())
+		var beforeCode, beforeMessage string
+		var beforeVersion int32
+		Expect(testPool.QueryRow(ctx, `select data->'status'->>'warning_code', data->'status'->>'warning_message', version
+			from billing_accounts where data->'status'->>'provider_account_reference' = 'acct-1'`).
+			Scan(&beforeCode, &beforeMessage, &beforeVersion)).To(Succeed())
+		Expect(beforeCode).To(Equal("DUPLICATE_PROVIDER_EXTERNAL_ID"))
+
+		replay := []billing.Account{
+			{Ref: billing.NewAccountRef("acct-1"), ExternalID: "corrected-1", State: billing.AccountActive},
+			{Ref: billing.NewAccountRef("acct-2"), ExternalID: "corrected-2", State: billing.AccountActive},
+		}
+		Expect(billingStore(ctx, server, replay, at)).To(Succeed())
+		var afterCode, afterMessage string
+		var afterVersion int32
+		Expect(testPool.QueryRow(ctx, `select data->'status'->>'warning_code', data->'status'->>'warning_message', version
+			from billing_accounts where data->'status'->>'provider_account_reference' = 'acct-1'`).
+			Scan(&afterCode, &afterMessage, &afterVersion)).To(Succeed())
+		Expect(afterCode).To(Equal(beforeCode))
+		Expect(afterMessage).To(Equal(beforeMessage))
+		Expect(afterVersion).To(Equal(beforeVersion + 1))
 	})
 
 	It("sanitizes a provider display name carrying control characters before storing it", func() {

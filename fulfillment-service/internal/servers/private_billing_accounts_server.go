@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -410,9 +411,58 @@ func (s *PrivateBillingAccountsServer) storeAccounts(
 	}
 	defer tx.ReportError(&err)
 	providerKey := s.provider.Key()
-	observations, err := billingAccountObservations(providerKey, accounts, observedAt)
+	warnings := billingAccountDuplicateExternalIDWarnings(accounts)
+	warningMessages := make(map[string]string, len(warnings))
+	fieldProblemCount := 0
+	const duplicateWarningMessage = "Another provider account reports the same external ID. Assignment validation will reject this account while the duplicate exists."
+	for _, account := range accounts {
+		ref := account.Ref.ID()
+		if ref == "" {
+			continue
+		}
+		_, duplicate := warnings[ref]
+		if account.Problem != nil && account.Problem.Code == "MALFORMED_PROVIDER_FIELD" {
+			fieldProblemCount++
+			if duplicate {
+				warningMessages[ref] = duplicateWarningMessage + " " + strings.TrimSuffix(account.Problem.Message, ".") + "."
+			} else {
+				warnings[ref] = account.Problem.Code
+				warningMessages[ref] = account.Problem.Message
+			}
+		} else if duplicate {
+			warningMessages[ref] = duplicateWarningMessage
+		}
+	}
+	observations, skipped, err := billingAccountObservations(providerKey, accounts, warnings, warningMessages, observedAt)
 	if err != nil {
 		return err
+	}
+	if skipped > 0 {
+		problemCounts := make(map[string]int)
+		for _, account := range accounts {
+			if account.Ref.ID() != "" {
+				continue
+			}
+			code := "UNKNOWN"
+			if account.Problem != nil {
+				switch account.Problem.Code {
+				case "MISSING_PROVIDER_ID", "MALFORMED_PROVIDER_FIELD":
+					code = account.Problem.Code
+				}
+			}
+			problemCounts[code]++
+		}
+		problemCodes := make([]string, 0, len(problemCounts))
+		for code, count := range problemCounts {
+			problemCodes = append(problemCodes, fmt.Sprintf("%s=%d", code, count))
+		}
+		sort.Strings(problemCodes)
+		s.logger.WarnContext(ctx, "Skipping provider billing records without a native identity",
+			slog.String("provider_key", providerKey), slog.Int("count", skipped), slog.Any("problem_codes", problemCodes))
+	}
+	if fieldProblemCount > 0 {
+		s.logger.WarnContext(ctx, "Provider billing records contain unreadable fields",
+			slog.String("provider_key", providerKey), slog.Int("count", fieldProblemCount))
 	}
 	type inventoryRow struct {
 		ID     string          `json:"id"`
@@ -494,13 +544,17 @@ func (s *PrivateBillingAccountsServer) storeAccounts(
 		// absence advances the timestamp but not the resource version.
 		if _, err := tx.Exec(ctx, billingDiscoveryInput+`, merged as (
 			select b.id, b.data->'status' as previous, (
-				((b.data->'status') - 'provider_external_id') ||
+				((b.data->'status') - 'provider_external_id' - 'warning_code' - 'warning_message') ||
 				jsonb_strip_nulls(jsonb_build_object(
 					'state', coalesce(i.status->>'state','BILLING_ACCOUNT_STATE_UNKNOWN'),
 					'state_observation_timestamp', $3::text,
 					'display_name', i.label,
 					'base_currency', nullif(i.status->>'base_currency',''),
 					'provider_external_id', i.status->>'provider_external_id',
+					'warning_code', case when `+billingDiscoveryStoredTime+` < $3
+						then i.status->>'warning_code' else b.data->'status'->>'warning_code' end,
+					'warning_message', case when `+billingDiscoveryStoredTime+` < $3
+						then i.status->>'warning_message' else b.data->'status'->>'warning_message' end,
 					'external_billing_account_id', case
 						when btrim(coalesce(b.data->'status'->>'external_billing_account_id',''), `+
 			billingDiscoveryTrimSet+`) = ''
@@ -656,22 +710,28 @@ func (s *PrivateBillingAccountsServer) syncLinkedBillingTenants(ctx context.Cont
 }
 
 // billingAccountObservations prepares and validates the bounded inventory before any SQL lock is taken.
-func billingAccountObservations(providerKey string, accounts []billing.Account,
-	observedAt time.Time) (map[string]*privatev1.BillingAccountStatus, error) {
+func billingAccountObservations(providerKey string, accounts []billing.Account, warnings, warningMessages map[string]string,
+	observedAt time.Time) (map[string]*privatev1.BillingAccountStatus, int, error) {
 	if len(accounts) > billing.MaxListPages*billingAccountsDiscoverPageSize {
-		return nil, billing.NewError(billing.ReasonMalformed, "ListAccounts", false, 0)
+		return nil, 0, billing.NewError(billing.ReasonMalformed, "ListAccounts", false, 0)
 	}
 	observations := make(map[string]*privatev1.BillingAccountStatus, len(accounts))
+	skipped := 0
 	for _, account := range accounts {
 		ref := account.Ref.ID()
 		// PostgreSQL stores neither field's bytes when they contain U+0000: jsonb rejects the escape and text
 		// rejects the byte, so the batch would fail after the walk as an internal error. Reject the walk as
 		// MALFORMED before any row is locked or changed, and never rewrite a representable byte.
 		if !billing.RepresentableProviderString(ref) || !billing.RepresentableProviderString(account.ExternalID) {
-			return nil, billing.NewError(billing.ReasonMalformed, "ListAccounts", false, 0)
+			return nil, skipped, billing.NewError(billing.ReasonMalformed, "ListAccounts", false, 0)
 		}
-		if _, duplicate := observations[ref]; duplicate || ref == "" {
-			return nil, billing.NewError(billing.ReasonMalformed, "ListAccounts", false, 0)
+		if ref == "" {
+			skipped++
+			continue
+		}
+		if _, duplicate := observations[ref]; duplicate {
+			return nil, skipped, &billing.Error{Reason: billing.ReasonMalformed, Op: "ListAccounts",
+				Detail: billing.Detail("duplicate provider identity")}
 		}
 		observed := privatev1.BillingAccountStatus_builder{
 			ProviderKey: providerKey, ProviderAccountReference: ref,
@@ -682,9 +742,31 @@ func billingAccountObservations(providerKey string, accounts []billing.Account,
 		if account.ExternalID != "" {
 			observed.SetProviderExternalId(account.ExternalID)
 		}
+		if warningCode := warnings[ref]; warningCode != "" {
+			observed.SetWarningCode(warningCode)
+			observed.SetWarningMessage(warningMessages[ref])
+		}
 		observations[ref] = observed
 	}
-	return observations, nil
+	return observations, skipped, nil
+}
+
+// billingAccountDuplicateExternalIDWarnings maps stored refs to a duplicate warning based on every record in the walk.
+func billingAccountDuplicateExternalIDWarnings(accounts []billing.Account) map[string]string {
+	counts := make(map[string]int)
+	for _, account := range accounts {
+		if account.ExternalID != "" {
+			counts[account.ExternalID]++
+		}
+	}
+	warnings := make(map[string]string)
+	for _, account := range accounts {
+		ref := account.Ref.ID()
+		if ref != "" && account.ExternalID != "" && counts[account.ExternalID] > 1 {
+			warnings[ref] = "DUPLICATE_PROVIDER_EXTERNAL_ID"
+		}
+	}
+	return warnings
 }
 
 // billingAccountName never derives an identity from a mutable provider label/native reference.
