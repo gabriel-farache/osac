@@ -246,6 +246,8 @@ var _ = Describe("Private billing accounts server", func() {
 		suiteTx = nil
 		ctx = database.TxManagerIntoContext(context.Background(), tm)
 	})
+	const duplicateMessage = "Another provider account reports the same external ID. " +
+		"Assignment validation will reject this account while the duplicate exists."
 	build := func(p *billing.Provider) *PrivateBillingAccountsServer {
 		server, err := NewPrivateBillingAccountsServer().SetLogger(logger).SetProvider(p).Build()
 		Expect(err).ToNot(HaveOccurred())
@@ -516,8 +518,6 @@ var _ = Describe("Private billing accounts server", func() {
 	})
 
 	It("stores duplicate provider external IDs on both discovered accounts", func() {
-		const duplicateMessage = "Another provider account reports the same external ID. " +
-			"Assignment validation will reject this account while the duplicate exists."
 		fake := billingfake.New(billingfake.Scenario{Accounts: []billingfake.AccountSpec{
 			{ID: "acct-1", ExternalID: "dup-1", State: billing.AccountActive},
 			{ID: "acct-2", ExternalID: "dup-1", State: billing.AccountActive},
@@ -572,8 +572,7 @@ var _ = Describe("Private billing accounts server", func() {
 					Problem: &billing.AccountProblem{Code: "MISSING_PROVIDER_ID", Message: "missing identity"}},
 			},
 			map[string]struct{ code, message string }{
-				"stored": {"DUPLICATE_PROVIDER_EXTERNAL_ID", "Another provider account reports the same external ID. " +
-					"Assignment validation will reject this account while the duplicate exists."},
+				"stored": {"DUPLICATE_PROVIDER_EXTERNAL_ID", duplicateMessage},
 			}, "Skipping provider billing records without a native identity"),
 		Entry("stores a field-degraded account and names the field",
 			[]billing.Account{
@@ -593,10 +592,8 @@ var _ = Describe("Private billing accounts server", func() {
 				{Ref: billing.NewAccountRef("other"), ExternalID: "shared", State: billing.AccountActive},
 			},
 			map[string]struct{ code, message string }{
-				"degraded": {"DUPLICATE_PROVIDER_EXTERNAL_ID", "Another provider account reports the same external ID. " +
-					"Assignment validation will reject this account while the duplicate exists. provider fields could not be read: Name."},
-				"other": {"DUPLICATE_PROVIDER_EXTERNAL_ID", "Another provider account reports the same external ID. " +
-					"Assignment validation will reject this account while the duplicate exists."},
+				"degraded": {"DUPLICATE_PROVIDER_EXTERNAL_ID", duplicateMessage + " provider fields could not be read: Name."},
+				"other":    {"DUPLICATE_PROVIDER_EXTERNAL_ID", duplicateMessage},
 			}, ""),
 	)
 
