@@ -235,6 +235,33 @@ a routing label the billing system uses to route the charge. Reassignment
 affects only heartbeats produced afterward; already published events keep the
 value they carried.
 
+### Provider account warnings
+
+Discovery stores each provider account and reports a problem on it in
+`status.warning_code` and `status.warning_message`; read them with
+`osac get billingaccounts`. Discovery never changes an existing assignment.
+
+- `DUPLICATE_PROVIDER_EXTERNAL_ID`: another provider account reports the same
+  external ID. An assignment create or update that selects the account fails
+  with gRPC `ACCOUNT_AMBIGUOUS`. A duplicate that appears after an assignment
+  leaves that assignment unchanged.
+- `MALFORMED_PROVIDER_FIELD`: the provider returned a name, external ID or status
+  that OSAC cannot read. The account is stored with that field empty, and the
+  message names the field. An assignment that selects the account fails with
+  gRPC `MALFORMED`.
+
+To clear a duplicate, make the external ID unique in the provider, or set the
+provider account's `externalId` to the value shown as
+`external_billing_account_id`, then re-submit the assignment with Update or
+Signal. Revalidation fails with `ACCOUNT_AMBIGUOUS` while the duplicate remains.
+To clear a malformed field, correct it in the provider. The next discovery walk
+clears the warning when the account is clean.
+
+A provider account without a usable `Id` is not stored. Discovery logs a summary,
+and its external ID still counts toward duplicates. Two provider accounts with
+the same native `Id` stop the walk with gRPC `MALFORMED`. That is a provider or
+adapter defect, not an administrator fix; report it to the OSAC team.
+
 ## Worked example
 
 The `billing-reader` example is a Go program. It reads the heartbeat topics,
