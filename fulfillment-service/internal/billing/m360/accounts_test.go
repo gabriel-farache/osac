@@ -235,8 +235,6 @@ var _ = Describe("M360 accounts", func() {
 			},
 			Entry("non-string Name", `{"Id":"a1","Name":7,"ExternalId":"ext-1","Status__r":{"Name":"Active"},"ApprovalStatus__r":{"Name":"Approved"}}`,
 				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Name", "", "ext-1", "Active", "Approved"),
-			Entry("null Name", `{"Id":"a1","Name":null,"ExternalId":"ext-1"}`,
-				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Name", "", "ext-1", "", ""),
 			Entry("Name with U+0000", `{"Id":"a1","Name":"bad\u0000name","ExternalId":"ext-1"}`,
 				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Name", "", "ext-1", "", ""),
 			Entry("non-string ExternalId", `{"Id":"a1","Name":"Acme","ExternalId":7}`,
@@ -259,6 +257,24 @@ var _ = Describe("M360 accounts", func() {
 				"MISSING_PROVIDER_ID", "provider account Id is missing or unreadable", "", "ext-1", "", ""),
 			Entry("Status__r Name with U+0000", `{"Id":"a1","ExternalId":"ext-1","Status__r":{"Name":"bad\u0000status"}}`,
 				"MALFORMED_PROVIDER_FIELD", "provider fields could not be read: Status__r", "", "ext-1", "", ""),
+		)
+
+		DescribeTable("treats a JSON null optional scalar as absent",
+			func(item, wantName, wantExternalID string) {
+				build(func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte(listBody(0, true, `[`+item+`]`)))
+				})
+				page, err := adapter.ListAccounts(context.Background(), billing.AccountFilter{}, billing.Page{})
+				Expect(err).ToNot(HaveOccurred())
+				Expect(page.Accounts).To(HaveLen(1))
+				Expect(page.Accounts[0].Ref.ID()).To(Equal("a1"))
+				Expect(page.Accounts[0].Name).To(Equal(wantName))
+				Expect(page.Accounts[0].ExternalID).To(Equal(wantExternalID))
+				Expect(page.Accounts[0].Problem).To(BeNil())
+			},
+			Entry("null Name", `{"Id":"a1","Name":null,"ExternalId":"ext-1"}`, "", "ext-1"),
+			Entry("null ExternalId", `{"Id":"a1","Name":"Acme","ExternalId":null}`, "Acme", ""),
+			Entry("both null", `{"Id":"a1","Name":null,"ExternalId":null}`, "", ""),
 		)
 
 		It("retains empty optional scalar fields and ignores unknown properties", func() {
@@ -406,6 +422,16 @@ var _ = Describe("M360 accounts", func() {
 			Entry("mismatched Id", `"Id":"foreign-native-id",`, "billing GetAccount: MALFORMED"),
 		)
 
+		It("accepts a null ExternalId on GetAccount as an absent value", func() {
+			build(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(dataBody(`{"Id":"a1","ExternalId":null}`)))
+			})
+			acct, err := adapter.GetAccount(context.Background(), billing.NewAccountRef("a1"))
+			Expect(err).ToNot(HaveOccurred())
+			Expect(acct.Problem).To(BeNil())
+			Expect(acct.ExternalID).To(BeEmpty())
+		})
+
 		It("returns a classified error instead of a degraded account for malformed fields", func() {
 			build(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(dataBody(`{"Id":"a1","Name":7,"ExternalId":"ext-1"}`)))
@@ -465,8 +491,7 @@ var _ = Describe("M360 accounts", func() {
 				Expect(value).To(Equal(want))
 				Expect(found).To(Equal(present))
 			},
-			Entry("null is a malformed non-string field", `null`, "", false,
-				"billing GetAccount: MALFORMED (unreadable provider field)"),
+			Entry("null is an absent field", `null`, "", false, ""),
 			Entry("empty", `""`, "", false, ""),
 			Entry("whitespace remains raw for the resolver to classify", `" \t"`, " \t", true, ""),
 			Entry("padded established value", `" value\t"`, " value\t", true, ""),
