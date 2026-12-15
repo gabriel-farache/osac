@@ -227,6 +227,8 @@ var _ = Describe("ResolveAccountCorrelationID", func() {
 		Entry("equal: foreign sole carrier", "value", "acct-2", 1),
 		Entry("adopt: multiple carriers", "", providerAcctID, 2),
 		Entry("equal: multiple carriers", "value", providerAcctID, 2),
+		Entry("adopt: identity-less sole carrier", "", "", 1),
+		Entry("equal: identity-less sole carrier", "value", "", 1),
 	)
 
 	DescribeTable("rejects every carrier when the selected account read was absent",
