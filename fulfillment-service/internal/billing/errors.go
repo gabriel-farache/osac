@@ -18,6 +18,15 @@ import "fmt"
 // Reason is a stable failure code that is safe to log and return to callers.
 type Reason string
 
+// Detail is a fixed, safe classification accompanying a billing error.
+type Detail string
+
+const (
+	DetailNone            Detail = ""
+	DetailMissingIdentity Detail = "missing provider id"
+	DetailMalformedField  Detail = "unreadable provider field"
+)
+
 const (
 	ReasonNotConfigured Reason = "NOT_CONFIGURED"
 	ReasonUnavailable   Reason = "UNAVAILABLE"
@@ -37,6 +46,7 @@ type Error struct {
 	Reason    Reason
 	Op        string
 	Retryable bool
+	Detail    Detail
 
 	// status is the HTTP status that produced the error, 0 when none; kept private so callers branch on Reason.
 	status int
@@ -44,7 +54,11 @@ type Error struct {
 
 // Error renders the classified failure without any provider detail.
 func (e *Error) Error() string {
-	return fmt.Sprintf("billing %s: %s", e.Op, e.Reason)
+	message := fmt.Sprintf("billing %s: %s", e.Op, e.Reason)
+	if e.Detail != DetailNone {
+		message += fmt.Sprintf(" (%s)", e.Detail)
+	}
+	return message
 }
 
 // NewError builds a classified failure that records the HTTP status which produced it. Provider adapters

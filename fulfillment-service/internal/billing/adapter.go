@@ -17,6 +17,7 @@ import (
 	"context"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // MaxListPages bounds how many pages of one provider list OSAC reads. A caller that still sees a following page
@@ -75,6 +76,11 @@ func SanitizeProviderText(text string) string {
 		}
 		return r
 	}, text)
+}
+
+// RepresentableProviderString reports whether a provider value can be stored without rewriting it.
+func RepresentableProviderString(value string) bool {
+	return utf8.ValidString(value) && !strings.ContainsRune(value, '\x00')
 }
 
 // Adapter is the only boundary through which OSAC talks to a billing provider. It exposes normalized values only.
