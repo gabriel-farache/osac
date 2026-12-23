@@ -444,6 +444,7 @@ var _ = Describe("Private clusters server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			Expect(server).ToNot(BeNil())
@@ -462,6 +463,7 @@ var _ = Describe("Private clusters server", func() {
 			server, err := NewPrivateClustersServer().
 				SetLogger(logger).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).To(MatchError("attribution logic is mandatory"))
 			Expect(server).To(BeNil())
@@ -489,6 +491,7 @@ var _ = Describe("Private clusters server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(buildErr).ToNot(HaveOccurred())
 			server = &clusterCreationFixture{PrivateClustersServer: privateServer}
@@ -1128,7 +1131,8 @@ var _ = Describe("Private clusters server", func() {
 				adminTenancy, err := auth.NewDefaultTenancyLogic().SetLogger(logger).Build()
 				Expect(err).ToNot(HaveOccurred())
 				tenantServer, err = NewPrivateClustersServer().
-					SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(adminTenancy).Build()
+					SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(adminTenancy).
+					SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 				Expect(err).ToNot(HaveOccurred())
 
 				_, err = tenantServer.templatesDao.Create().SetObject(privatev1.ClusterTemplate_builder{
@@ -8344,6 +8348,7 @@ var _ = Describe("Private clusters server", func() {
 					SetLogger(logger).
 					SetAttributionLogic(attribution).
 					SetTenancyLogic(tenancy).
+					SetBillingCoverageGate(disabledBillingCoverageGate()).
 					Build()
 				Expect(buildErr).ToNot(HaveOccurred())
 				validatedServer = &clusterCreationFixture{PrivateClustersServer: privateServer}

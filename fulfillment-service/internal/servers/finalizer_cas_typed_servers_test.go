@@ -480,6 +480,7 @@ var _ = Describe("typed finalizer updates", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			t := finalizerCaseFor(privatev1.Clusters_ServiceDesc.ServiceName).
@@ -1017,7 +1018,8 @@ func publicFinalizerCases() []publicFinalizerCase {
 		{privatev1.ComputeInstances_ServiceDesc.ServiceName, func() publicFinalizerOps {
 			GinkgoHelper()
 			server, err := NewComputeInstancesServer().
-				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 			Expect(err).ToNot(HaveOccurred())
 			return newPublicFinalizerOps(
 				server.Get, server.Update, (*publicv1.ComputeInstancesGetResponse).GetObject,
@@ -1234,7 +1236,8 @@ func newPublicVolumesOps() publicFinalizerOps {
 func newPublicClustersOps() publicFinalizerOps {
 	GinkgoHelper()
 	server, err := NewClustersServer().
-		SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+		SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 	Expect(err).ToNot(HaveOccurred())
 	return newPublicFinalizerOps(
 		server.Get, server.Update, (*publicv1.ClustersGetResponse).GetObject,

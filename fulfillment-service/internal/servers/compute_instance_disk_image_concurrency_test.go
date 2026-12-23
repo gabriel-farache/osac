@@ -52,7 +52,8 @@ type computeImageRaceFixture struct {
 func newComputeImageRaceFixture() *computeImageRaceFixture {
 	network := seedReadyDefaultNetworking(testTenant, 0)
 	instances, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-		SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+		SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 	Expect(err).NotTo(HaveOccurred())
 	images, err := NewPrivateDiskImagesServer().SetLogger(logger).
 		SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()

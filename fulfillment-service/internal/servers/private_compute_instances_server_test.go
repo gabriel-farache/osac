@@ -356,6 +356,7 @@ var _ = Describe("Private compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			Expect(server).ToNot(BeNil())
@@ -374,6 +375,7 @@ var _ = Describe("Private compute instances server", func() {
 			server, err := NewPrivateComputeInstancesServer().
 				SetLogger(logger).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).To(MatchError("attribution logic is mandatory"))
 			Expect(server).To(BeNil())
@@ -400,6 +402,7 @@ var _ = Describe("Private compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 
@@ -970,6 +973,7 @@ var _ = Describe("Private compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			persisted, err := restartedServer.Get(ctx, privatev1.ComputeInstancesGetRequest_builder{Id: id}.Build())
@@ -2872,6 +2876,7 @@ var _ = Describe("Private compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 		})
@@ -4973,6 +4978,7 @@ var _ = Describe("Private compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 
@@ -5577,7 +5583,7 @@ var _ = Describe("Catalog materialized defaults", func() {
 	})
 
 	DescribeTable("rechecks catalog disk tiers after authoring", func(additional bool) {
-		server, err := NewPrivateComputeInstancesServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		server, err := NewPrivateComputeInstancesServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 		Expect(err).ToNot(HaveOccurred())
 		result, err := server.storageTiersDao.Create().SetObject(privatev1.StorageTier_builder{Metadata: privatev1.Metadata_builder{Name: "tier", Tenant: auth.SharedTenant}.Build(), Status: privatev1.StorageTierStatus_builder{State: privatev1.StorageTierState_STORAGE_TIER_STATE_ACTIVE}.Build()}.Build()).Do(ctx)
 		Expect(err).ToNot(HaveOccurred())
@@ -5614,6 +5620,7 @@ var _ = Describe("Catalog materialized defaults", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			k8sManager := "test-k8s-manager"

@@ -167,7 +167,8 @@ var _ = Describe("Compute instance type deletion concurrency", func() {
 	DescribeTable("serializes VM writes with type deletion", func(specCtx SpecContext, resize, deleteFirst, retainType bool) {
 		network := seedReadyDefaultNetworking(testTenant, 0)
 		instances, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 		Expect(err).NotTo(HaveOccurred())
 		types, err := NewPrivateInstanceTypesServer().SetLogger(logger).
 			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
@@ -313,7 +314,8 @@ var _ = Describe("Compute instance type deletion concurrency", func() {
 	DescribeTable("preserves type references across catalog transactions", func(specCtx SpecContext, cluster bool, mode string) {
 		network := seedReadyDefaultNetworking(testTenant, 0)
 		instances, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 		Expect(err).NotTo(HaveOccurred())
 		types, err := NewPrivateInstanceTypesServer().SetLogger(logger).
 			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()

@@ -97,6 +97,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -258,6 +259,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -290,6 +292,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
 			SetSecretStore(mockStore).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -321,6 +324,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
 			SetSecretStore(mockStore).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -363,6 +367,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
 			SetSecretStore(mockStore).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -400,6 +405,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -432,6 +438,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -459,6 +466,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -486,6 +494,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -524,6 +533,7 @@ var _ = Describe("ComputeInstance SSH key validation", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 

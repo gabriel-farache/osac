@@ -139,7 +139,8 @@ var _ = Describe("User data secret validation", func() {
 			result = response.GetObject().GetSpec().GetUserDataSource()
 		} else {
 			server, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-				SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+				SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 			Expect(err).NotTo(HaveOccurred())
 			created, err := server.generic.dao.Create().SetObject(privatev1.ComputeInstance_builder{
 				Metadata: metadata,
@@ -175,7 +176,8 @@ var _ = Describe("User data secret validation", func() {
 	It("rejects a name-only Compute reference whose stored Secret no longer exists", func() {
 		secret := createSecret(map[string][]byte{userDataSecretDataKey: []byte("#cloud-config")})
 		server, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 		Expect(err).NotTo(HaveOccurred())
 		created, err := server.generic.dao.Create().SetObject(privatev1.ComputeInstance_builder{
 			Metadata: privatev1.Metadata_builder{Name: "instance", Tenant: testTenant}.Build(),
@@ -377,7 +379,8 @@ var _ = Describe("User data secret validation", func() {
 
 	It("rejects a user data source without a selected branch", func() {
 		server, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 		Expect(err).ToNot(HaveOccurred())
 		for _, spec := range []proto.Message{
 			privatev1.ComputeInstanceSpec_builder{UserDataSource: &privatev1.UserDataSource{}}.Build(),
@@ -389,7 +392,8 @@ var _ = Describe("User data secret validation", func() {
 
 	It("allows Compute inline user data to migrate atomically to a Secret reference", func() {
 		server, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 		Expect(err).ToNot(HaveOccurred())
 		created, err := server.generic.dao.Create().SetObject(privatev1.ComputeInstance_builder{
 			Metadata: privatev1.Metadata_builder{Name: fmt.Sprintf("ci-%s", uuid.NewString()[:8]), Tenant: testTenant}.Build(),
@@ -415,7 +419,8 @@ var _ = Describe("User data secret validation", func() {
 
 	It("rejects changing an existing Compute Secret reference", func() {
 		server, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 		Expect(err).ToNot(HaveOccurred())
 		created, err := server.generic.dao.Create().SetObject(privatev1.ComputeInstance_builder{
 			Metadata: privatev1.Metadata_builder{Name: fmt.Sprintf("ci-%s", uuid.NewString()[:8]), Tenant: testTenant}.Build(),

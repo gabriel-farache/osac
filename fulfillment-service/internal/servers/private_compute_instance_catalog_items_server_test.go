@@ -120,7 +120,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 			// Direct provisioning can read the same Template without holding an exclusive lock.
-			instances, err := NewPrivateComputeInstancesServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			instances, err := NewPrivateComputeInstancesServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 			Expect(err).NotTo(HaveOccurred())
 			err = transactions.Run(background, func(creation context.Context) {
 				template, _, err := instances.resolveCreationSource(creation, privatev1.ComputeInstance_builder{

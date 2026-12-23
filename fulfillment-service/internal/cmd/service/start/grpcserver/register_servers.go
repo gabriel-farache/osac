@@ -165,9 +165,13 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 		if err != nil {
 			return nil, fmt.Errorf("failed to create catalog pricing: %w", err)
 		}
+		billingGateProvider := deps.BillingProvider
+		if billingGateProvider == nil {
+			billingGateProvider = billing.NewProvider("", nil, nil)
+		}
 		billingGate, err = servers.NewBillingCoverageGate().
 			SetLogger(deps.Logger).
-			SetProvider(deps.BillingProvider).
+			SetProvider(billingGateProvider).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
 			Build()
 		if err != nil {
@@ -294,6 +298,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 			SetLogger(deps.Logger).
 			SetAttributionLogic(deps.PublicAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
+			SetBillingCoverageGate(billingGate).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
 			SetNetworkingSettings(deps.NetworkingSettings).
 			SetSecretStore(deps.SecretStore).
@@ -308,6 +313,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 			SetLogger(deps.Logger).
 			SetAttributionLogic(deps.PrivateAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
+			SetBillingCoverageGate(billingGate).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
 			SetNetworkingSettings(deps.NetworkingSettings).
 			SetSecretStore(deps.SecretStore).
@@ -350,6 +356,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 			SetLogger(deps.Logger).
 			SetAttributionLogic(deps.PublicAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
+			SetBillingCoverageGate(billingGate).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
 			SetSecretStore(deps.SecretStore).
 			SetNetworkingSettings(deps.NetworkingSettings).
@@ -364,6 +371,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 			SetLogger(deps.Logger).
 			SetAttributionLogic(deps.PrivateAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
+			SetBillingCoverageGate(billingGate).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
 			SetSecretStore(deps.SecretStore).
 			SetNetworkingSettings(deps.NetworkingSettings).

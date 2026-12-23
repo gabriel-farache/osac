@@ -33,6 +33,7 @@ type ClustersServerBuilder struct {
 	logger             *slog.Logger
 	attributionLogic   auth.AttributionLogic
 	tenancyLogic       auth.TenancyLogic
+	billingGate        *BillingCoverageGate
 	metricsRegisterer  prometheus.Registerer
 	networkingSettings *NetworkingSettings
 	secretStore        vault.SecretStore
@@ -71,6 +72,11 @@ func (b *ClustersServerBuilder) SetTenancyLogic(value auth.TenancyLogic) *Cluste
 	return b
 }
 
+func (b *ClustersServerBuilder) SetBillingCoverageGate(value *BillingCoverageGate) *ClustersServerBuilder {
+	b.billingGate = value
+	return b
+}
+
 // SetSecretStore sets the store used to load Vault-backed SSH-key Secret data
 // during spec.ssh_key reference validation on the delegated private server.
 func (b *ClustersServerBuilder) SetSecretStore(value vault.SecretStore) *ClustersServerBuilder {
@@ -100,6 +106,10 @@ func (b *ClustersServerBuilder) Build() (result *ClustersServer, err error) {
 	}
 	if b.tenancyLogic == nil {
 		err = errors.New("tenancy logic is mandatory")
+		return
+	}
+	if b.billingGate == nil {
+		err = errors.New("billing coverage gate is mandatory")
 		return
 	}
 
@@ -133,6 +143,7 @@ func (b *ClustersServerBuilder) Build() (result *ClustersServer, err error) {
 		SetLogger(b.logger).
 		SetAttributionLogic(b.attributionLogic).
 		SetTenancyLogic(b.tenancyLogic).
+		SetBillingCoverageGate(b.billingGate).
 		SetMetricsRegisterer(b.metricsRegisterer).
 		SetNetworkingSettings(resolveNetworkingSettings(b.networkingSettings)).
 		SetAddOnOperatorResolverFactory(newPublishedScopedAddOnOperatorResourceResolver).

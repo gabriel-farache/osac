@@ -192,23 +192,37 @@ func billingGateReferenceName[O referenceResource](ctx context.Context, resource
 
 func checkCatalogPublishBillingCoverage(ctx context.Context, gate *BillingCoverageGate, tenantID string,
 	publishing bool, components []pricing.ComponentRequest) ([32]byte, bool, error) {
-	fingerprint := billingCoverageInputFingerprint(tenantID, publishing, components)
-	if !publishing {
-		return fingerprint, false, nil
-	}
-	checked := billingCoverageCheckRequired(gate, tenantID, publishing, components)
-	return fingerprint, checked, gate.Check(ctx, "", tenantID, components, FailClosedOnOutage)
+	return checkBillingCoverage(ctx, gate, "", tenantID, publishing, components, FailClosedOnOutage)
 }
 
 func verifyCatalogPublishBillingCoverage(gate *BillingCoverageGate, checkedFingerprint [32]byte, checked bool, tenantID string,
 	publishing bool, components []pricing.ComponentRequest) error {
-	if !checked && !billingCoverageCheckRequired(gate, tenantID, publishing, components) {
+	return verifyBillingCoverage(gate, checkedFingerprint, checked, tenantID, publishing, components)
+}
+
+func checkBillingCoverage(ctx context.Context, gate *BillingCoverageGate, requestID, tenantID string,
+	gateRequired bool, components []pricing.ComponentRequest, policy BillingOutagePolicy) ([32]byte, bool, error) {
+	fingerprint := billingCoverageInputFingerprint(tenantID, gateRequired, components)
+	checked := billingCoverageCheckRequired(gate, tenantID, gateRequired, components)
+	if !checked {
+		return fingerprint, false, nil
+	}
+	return fingerprint, true, gate.Check(ctx, requestID, tenantID, components, policy)
+}
+
+func verifyBillingCoverage(gate *BillingCoverageGate, checkedFingerprint [32]byte, checked bool, tenantID string,
+	gateRequired bool, components []pricing.ComponentRequest) error {
+	if !checked && !billingCoverageCheckRequired(gate, tenantID, gateRequired, components) {
 		return nil
 	}
-	if checkedFingerprint != billingCoverageInputFingerprint(tenantID, publishing, components) {
-		return status.Error(codes.Aborted, "billing coverage inputs changed; retry")
+	if checkedFingerprint != billingCoverageInputFingerprint(tenantID, gateRequired, components) {
+		return billingCoverageInputsChangedError()
 	}
 	return nil
+}
+
+func billingCoverageInputsChangedError() error {
+	return status.Error(codes.Aborted, "billing coverage inputs changed; retry")
 }
 
 func mergeBillingGateUpdateCandidate[O dao.Object](ctx context.Context, generic *GenericServer[O],

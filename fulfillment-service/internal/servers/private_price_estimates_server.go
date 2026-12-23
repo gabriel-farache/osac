@@ -136,6 +136,14 @@ type priceEstimateComponent struct {
 	description string
 }
 
+func estimateComponentRequests(components []priceEstimateComponent) []pricing.ComponentRequest {
+	requests := make([]pricing.ComponentRequest, 0, len(components))
+	for _, component := range components {
+		requests = append(requests, component.request)
+	}
+	return requests
+}
+
 func (s *PrivatePriceEstimatesServer) Create(ctx context.Context,
 	request *privatev1.PriceEstimatesCreateRequest) (*privatev1.PriceEstimatesCreateResponse, error) {
 	tx, err := database.TxFromContext(ctx)
@@ -188,10 +196,7 @@ func (s *PrivatePriceEstimatesServer) Create(ctx context.Context,
 	if ineligible != nil {
 		return nil, ineligible
 	}
-	componentRequests := make([]pricing.ComponentRequest, 0, len(components))
-	for _, component := range components {
-		componentRequests = append(componentRequests, component.request)
-	}
+	componentRequests := estimateComponentRequests(components)
 	resolved, err := pricing.NewResolver(adapter).Resolve(ctx, pricing.Request{
 		Currency: account.GetStatus().GetBaseCurrency(), Components: componentRequests,
 	})
@@ -363,11 +368,29 @@ func (s *PrivatePriceEstimatesServer) computeInstanceComponents(ctx context.Cont
 			return nil, err
 		}
 	}
+	spec.SetInstanceType(instanceType)
+	return computeInstancePriceComponents(spec)
+}
+
+func computeInstancePriceComponents(spec *privatev1.ComputeInstanceSpec) ([]priceEstimateComponent, error) {
+	if spec == nil {
+		return nil, status.Error(codes.InvalidArgument, "compute_instance is required")
+	}
+	instanceType := spec.GetInstanceType()
 	if instanceType == nil || instanceType.GetName() == "" {
 		return nil, status.Error(codes.InvalidArgument, "compute_instance.instance_type must be explicit")
 	}
 	components := []priceEstimateComponent{newEstimateComponent(serviceComputeInstance, dimensionInstanceType,
 		instanceType.GetName(), map[string]string{dimensionInstanceType: instanceType.GetName()})}
+	if bootDisk := spec.GetBootDisk(); bootDisk != nil && bootDisk.HasSizeGib() && bootDisk.GetSizeGib() > 0 {
+		value := strconv.Itoa(int(bootDisk.GetSizeGib()))
+		values := map[string]string{dimensionBootDiskSize: value}
+		if tier := bootDisk.GetStorageTier(); tier != nil && tier.GetName() != "" {
+			values[dimensionBootDiskStorageTier] = tier.GetName()
+		}
+		components = append(components, newEstimateComponent(serviceComputeInstance, dimensionBootDiskSize,
+			fmt.Sprintf("boot disk %s GiB", value), values))
+	}
 	for index, disk := range spec.GetAdditionalDisks().GetItems() {
 		if disk == nil || !disk.HasSizeGib() || disk.GetSizeGib() <= 0 {
 			return nil, status.Errorf(codes.InvalidArgument, "compute_instance.additional_disks[%d].size_gib is required", index)
@@ -444,6 +467,13 @@ func (s *PrivatePriceEstimatesServer) clusterComponents(ctx context.Context, ten
 	}
 	if err := applyClusterCatalogItemPolicies(spec, fields); err != nil {
 		return nil, status.Error(codes.InvalidArgument, "billable values do not match the catalog item")
+	}
+	return clusterPriceComponents(spec)
+}
+
+func clusterPriceComponents(spec *privatev1.ClusterSpec) ([]priceEstimateComponent, error) {
+	if spec == nil {
+		return nil, status.Error(codes.InvalidArgument, "cluster is required")
 	}
 	keys := slices.Sorted(maps.Keys(spec.GetNodeSets()))
 	if len(keys) == 0 {
