@@ -143,20 +143,26 @@ func (r *Resolver) resolveCurrency(ctx context.Context, components []ComponentRe
 	return currency
 }
 
-// aggregate implements the precedence documented on the Aggregate type: UNAVAILABLE/AMBIGUOUS beats GAP
-// regardless of component order.
+// aggregate preserves a confirmed gap over provider failures, independent of component order.
 func aggregate(components []ComponentResult) Aggregate {
 	gapped := false
+	unavailable := false
 	for _, c := range components {
 		switch c.State {
 		case StateUnavailable, StateAmbiguous:
-			return AggregateUnavailable
+			unavailable = true
 		case StateGap:
+			gapped = true
+		case StateCovered:
+		default:
 			gapped = true
 		}
 	}
 	if gapped {
 		return AggregateGapped
+	}
+	if unavailable {
+		return AggregateUnavailable
 	}
 	return AggregateCurrent
 }

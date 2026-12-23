@@ -25,6 +25,17 @@ import (
 	"github.com/osac-project/osac/fulfillment-service/internal/testing/billingfake"
 )
 
+type outageForServiceAdapter struct {
+	billing.Adapter
+}
+
+func (a outageForServiceAdapter) FindServiceByName(ctx context.Context, name string) (billing.ServiceRef, error) {
+	if name == "temporary_outage" {
+		return billing.ServiceRef{}, billing.NewError(billing.ReasonTimeout, "FindServiceByName", true, 0)
+	}
+	return a.Adapter.FindServiceByName(ctx, name)
+}
+
 var _ = Describe("Availability classification", func() {
 	DescribeTable("classifies a fresh pricing result",
 		func(result pricing.Result, want pricing.Availability) {
@@ -133,14 +144,36 @@ var _ = Describe("Availability classification", func() {
 		Expect(adapter.Count("FindServiceByName")).To(Equal(1))
 	})
 
-	It("prioritizes outage, then ambiguity, then a gap", func() {
+	It("prioritizes confirmed ambiguity over an outage and a gap", func() {
 		result := pricing.Result{Components: []pricing.ComponentResult{
 			{State: pricing.StateGap, Reason: pricing.ReasonCoverageGap},
 			{State: pricing.StateAmbiguous, Reason: pricing.ReasonRateAmbiguous},
 			{State: pricing.StateUnavailable, Reason: string(billing.ReasonTimeout)},
 		}}
 		Expect(pricing.ClassifyResult(result)).To(Equal(pricing.Availability{
-			Outcome: pricing.OutcomeOutage, Reason: pricing.ReasonCoverageUnavailable,
+			Outcome: pricing.OutcomeAmbiguous, Reason: pricing.ReasonRateAmbiguous,
+		}))
+	})
+
+	It("keeps a confirmed coverage gap ahead of a separate provider outage", func() {
+		adapter := outageForServiceAdapter{Adapter: billingfake.New(billingfake.Scenario{Services: []billingfake.ServiceSpec{{
+			ID: "service-1", Name: "compute_instance",
+			Attributes: []billing.PriceableAttribute{{ID: "dimension-1", Name: "instance_type"}},
+			Rates: map[string]billingfake.RateCardSpec{"USD": {Rows: []billing.RateRow{{
+				DimensionID: "dimension-1", PriceMethod: "QUANTITY", UnitRate: "0.25",
+			}}}},
+		}}})}
+		result, err := pricing.NewResolver(adapter).Resolve(context.Background(), pricing.Request{
+			Currency: "USD",
+			Components: []pricing.ComponentRequest{
+				{Service: "temporary_outage", Dimension: "instance_type", Values: map[string]string{"instance_type": "small"}},
+				{Service: "unknown_service", Dimension: "instance_type", Values: map[string]string{"instance_type": "small"}},
+			},
+		})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(result.Aggregate).To(Equal(pricing.AggregateGapped))
+		Expect(pricing.ClassifyResult(result)).To(Equal(pricing.Availability{
+			Outcome: pricing.OutcomeCoverageGap, Reason: pricing.ReasonCoverageGap,
 		}))
 	})
 

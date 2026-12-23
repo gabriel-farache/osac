@@ -35,9 +35,8 @@ const (
 	StateAmbiguous   State = "AMBIGUOUS"
 )
 
-// Aggregate summarizes a Result across every component: any GAP makes a configuration Gapped; any UNAVAILABLE or
-// AMBIGUOUS makes it Unavailable (checked first, so it takes precedence over a GAP elsewhere); only every
-// component COVERED is Current.
+// Aggregate summarizes a Result across every component: any GAP makes a configuration Gapped; absent a gap, any
+// UNAVAILABLE or AMBIGUOUS makes it Unavailable; only every component COVERED is Current.
 type Aggregate string
 
 const (
@@ -101,18 +100,6 @@ func ClassifyResult(result Result) Availability {
 	if len(result.Components) == 0 {
 		return Availability{Outcome: OutcomeCoverageGap, Reason: ReasonCoverageGap}
 	}
-	hasOutage := false
-	for _, component := range result.Components {
-		if component.State == StateUnavailable {
-			hasOutage = true
-			if component.Reason == string(billing.ReasonUnauthorized) || component.Reason == string(billing.ReasonMalformed) {
-				return classifyOutageReason(component.Reason)
-			}
-		}
-	}
-	if hasOutage {
-		return classifyOutageReason("")
-	}
 	for _, component := range result.Components {
 		if component.State == StateAmbiguous {
 			return Availability{Outcome: OutcomeAmbiguous, Reason: ReasonRateAmbiguous}
@@ -126,12 +113,25 @@ func ClassifyResult(result Result) Availability {
 				break
 			}
 			gapReason = ReasonCoverageGap
-		} else if component.State != StateCovered {
+		} else if component.State != StateCovered && component.State != StateUnavailable {
 			gapReason = ReasonCoverageGap
 		}
 	}
 	if gapReason != "" {
 		return Availability{Outcome: OutcomeCoverageGap, Reason: gapReason}
+	}
+	hasOutage := false
+	for _, component := range result.Components {
+		if component.State != StateUnavailable {
+			continue
+		}
+		hasOutage = true
+		if component.Reason == string(billing.ReasonUnauthorized) || component.Reason == string(billing.ReasonMalformed) {
+			return classifyOutageReason(component.Reason)
+		}
+	}
+	if hasOutage {
+		return classifyOutageReason("")
 	}
 	return Availability{Outcome: OutcomeCurrentComplete}
 }

@@ -217,8 +217,11 @@ func (r *tenantCatalogPricingResolver) resolve(ctx context.Context, target *cata
 			Account:  billing.NewAccountRef(target.account.GetStatus().GetProviderAccountReference()),
 			Currency: baseCurrency, Components: components,
 		})
-		if err == nil && result.Aggregate != pricing.AggregateCurrent {
-			pricing.RecordAvailability(r.provider.Key(), pricing.ClassifyResult(result))
+		if err == nil {
+			availability := pricing.ClassifyResult(result)
+			if availability.Outcome != pricing.OutcomeCurrentComplete {
+				pricing.RecordAvailability(r.provider.Key(), availability)
+			}
 		}
 		return result, err
 	})
