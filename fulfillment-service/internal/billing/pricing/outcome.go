@@ -56,10 +56,108 @@ const (
 	ReasonCurrencyMismatch     = "BILLING_CURRENCY_MISMATCH"
 	ReasonCurrencyUnresolved   = "BILLING_CURRENCY_UNRESOLVED"
 	ReasonRateShapeUnsupported = "BILLING_RATE_SHAPE_UNSUPPORTED"
+	ReasonBillingNotConfigured = "BILLING_NOT_CONFIGURED"
+	ReasonNoAssignment         = "BILLING_ACCOUNT_UNAVAILABLE"
+	ReasonAccountInactive      = "ACCOUNT_INACTIVE"
+	ReasonAccountUnknown       = "ACCOUNT_STATE_UNKNOWN"
 	// ReasonProviderError is used only when a provider lookup fails with an unclassified error (not a
 	// *billing.Error); every adapter in this codebase returns *billing.Error, so this is a defensive fallback.
 	ReasonProviderError = "BILLING_PROVIDER_ERROR"
 )
+
+// Outcome is the single gate classification for a pricing request.
+type Outcome string
+
+const (
+	OutcomeCurrentComplete Outcome = "CURRENT_COMPLETE"
+	OutcomeCoverageGap     Outcome = "COVERAGE_GAP"
+	OutcomeAmbiguous       Outcome = "AMBIGUOUS"
+	OutcomeOutage          Outcome = "OUTAGE"
+	OutcomeUnconfigured    Outcome = "UNCONFIGURED"
+	OutcomeNoAssignment    Outcome = "NO_ASSIGNMENT"
+	OutcomeAccountInactive Outcome = "ACCOUNT_INACTIVE"
+	OutcomeAccountUnknown  Outcome = "ACCOUNT_UNKNOWN"
+)
+
+// Availability carries one gate outcome and its stable, specific reason.
+type Availability struct {
+	Outcome Outcome
+	Reason  string
+}
+
+// GateStatus describes the tenant's provider configuration and account assignment.
+type GateStatus struct {
+	Configured          bool
+	AssignmentConnected bool
+	AccountState        billing.AccountState
+}
+
+// ClassifyResult classifies one fresh result from Resolver.Resolve. Cached catalog quotes, including STALE quotes,
+// must not be supplied to this function for gate decisions.
+func ClassifyResult(result Result) Availability {
+	if len(result.Components) == 0 {
+		return Availability{Outcome: OutcomeCoverageGap, Reason: ReasonCoverageGap}
+	}
+	hasOutage := false
+	for _, component := range result.Components {
+		if component.State == StateUnavailable {
+			hasOutage = true
+			if component.Reason == string(billing.ReasonUnauthorized) || component.Reason == string(billing.ReasonMalformed) {
+				return classifyOutageReason(component.Reason)
+			}
+		}
+	}
+	if hasOutage {
+		return classifyOutageReason("")
+	}
+	for _, component := range result.Components {
+		if component.State == StateAmbiguous {
+			return Availability{Outcome: OutcomeAmbiguous, Reason: ReasonRateAmbiguous}
+		}
+	}
+	gapReason := ""
+	for _, component := range result.Components {
+		if component.State == StateGap {
+			if component.Reason != "" && component.Reason != ReasonCoverageGap {
+				gapReason = component.Reason
+				break
+			}
+			gapReason = ReasonCoverageGap
+		} else if component.State != StateCovered {
+			gapReason = ReasonCoverageGap
+		}
+	}
+	if gapReason != "" {
+		return Availability{Outcome: OutcomeCoverageGap, Reason: gapReason}
+	}
+	return Availability{Outcome: OutcomeCurrentComplete}
+}
+
+func classifyGateStatus(status GateStatus) (Availability, bool) {
+	if !status.Configured {
+		return Availability{Outcome: OutcomeUnconfigured, Reason: ReasonBillingNotConfigured}, true
+	}
+	if !status.AssignmentConnected {
+		return Availability{Outcome: OutcomeNoAssignment, Reason: ReasonNoAssignment}, true
+	}
+	switch status.AccountState {
+	case billing.AccountActive:
+		return Availability{}, false
+	case billing.AccountInactive:
+		return Availability{Outcome: OutcomeAccountInactive, Reason: ReasonAccountInactive}, true
+	default:
+		return Availability{Outcome: OutcomeAccountUnknown, Reason: ReasonAccountUnknown}, true
+	}
+}
+
+func classifyOutageReason(reason string) Availability {
+	// Authentication and malformed-response failures are outages for gate policy, but stay distinct so an operator can
+	// tell a credential or provider-contract problem from a transient timeout/5xx/circuit failure.
+	if reason == string(billing.ReasonUnauthorized) || reason == string(billing.ReasonMalformed) {
+		return Availability{Outcome: OutcomeOutage, Reason: reason}
+	}
+	return Availability{Outcome: OutcomeOutage, Reason: ReasonCoverageUnavailable}
+}
 
 // ComponentRequest asks the resolver to price one required metered component of a configuration.
 type ComponentRequest struct {
