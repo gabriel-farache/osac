@@ -58,7 +58,7 @@ _FILE_ - PEM file of extra roots trusted for the billing provider, on top of the
 `
 
 const retryCountFlagHelp = `
-_COUNT_ - Retries after the first billing provider request. Zero or more. Defaults to 3.
+_COUNT_ - Retries after the first billing provider request. Zero through 3. Defaults to 3.
 `
 
 const breakerFailureThresholdFlagHelp = `

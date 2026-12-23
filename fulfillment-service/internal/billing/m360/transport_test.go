@@ -136,6 +136,14 @@ var _ = Describe("M360 transport", func() {
 		Expect(fake.hits.Load()).To(Equal(int32(1)))
 	})
 
+	It("caps a directly supplied retry count at three retries", func() {
+		fake = newFakeServer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
+		c := testClient(fake.URL)
+		c.cfg.RetryCount = 20
+		Expect(reasonOf(c.get(context.Background(), "op", "/x", nil, nil))).To(Equal(billing.ReasonUnavailable))
+		Expect(fake.hits.Load()).To(Equal(int32(4)))
+	})
+
 	It("times out a slow attempt and retries it", func() {
 		fake = newFakeServer(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 		c := testClient(fake.URL)

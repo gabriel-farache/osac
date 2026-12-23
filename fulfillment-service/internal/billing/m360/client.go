@@ -83,7 +83,7 @@ func (c *client) getDiscovery(ctx context.Context, op, path string, query url.Va
 }
 
 // do sends one request through breaker b, retrying retryable failures with
-// backoff up to the configured retry count. A definitive answer — success or a
+// backoff up to three times. A definitive answer — success or a
 // non-retryable error — resets the breaker; exhausted retries count as one
 // failure. Caller cancellation aborts without a verdict.
 func (c *client) do(ctx context.Context, b *breaker, op, path string, query url.Values, out any) error {
@@ -92,7 +92,8 @@ func (c *client) do(ctx context.Context, b *breaker, op, path string, query url.
 		return &billing.Error{Reason: billing.ReasonUnavailable, Op: op, Retryable: true}
 	}
 	var err *billing.Error
-	for attempt := 0; attempt <= c.cfg.RetryCount; attempt++ {
+	retries := min(max(c.cfg.RetryCount, 0), billing.MaxRetryCount)
+	for attempt := 0; attempt <= retries; attempt++ {
 		if attempt > 0 && !c.sleep(ctx, c.backoff(attempt)) {
 			b.abort(probe)
 			return ctxError(op, ctx)
