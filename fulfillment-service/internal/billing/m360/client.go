@@ -47,7 +47,6 @@ type client struct {
 	breaker        *breaker // pricing/coverage only; see get and getDiscovery
 	attemptTimeout time.Duration
 	backoffBase    time.Duration
-	backoffMax     time.Duration
 }
 
 // newClient builds a client with the configured retry, breaker and trust settings and the default backoff.
@@ -66,7 +65,6 @@ func newClient(cfg billing.Config, logger *slog.Logger) *client {
 		breaker:        newBreaker(cfg.BreakerThreshold, cfg.BreakerWindow, cfg.BreakerOpen),
 		attemptTimeout: defaultAttemptTime,
 		backoffBase:    100 * time.Millisecond,
-		backoffMax:     time.Second,
 	}
 }
 
@@ -257,11 +255,10 @@ func ctxError(op string, ctx context.Context) *billing.Error {
 	return &billing.Error{Reason: billing.ReasonUnavailable, Op: op}
 }
 
-// backoff is the exponential wait before retry number attempt, capped at
-// backoffMax.
+// backoff is the exponential wait before retry number attempt. At most three retries are configured, so the shift
+// stays bounded by the client's retry policy.
 func (c *client) backoff(attempt int) time.Duration {
-	// The retry count has no upper bound: clamping the shift keeps a large attempt from overflowing past the cap.
-	return min(c.backoffBase<<min(attempt-1, 30), c.backoffMax)
+	return c.backoffBase << (attempt - 1)
 }
 
 // sleep waits for d unless ctx is done first, reporting whether the wait

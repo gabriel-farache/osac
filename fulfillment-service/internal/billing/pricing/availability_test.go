@@ -63,6 +63,38 @@ var _ = Describe("Availability classification", func() {
 			pricing.Availability{Outcome: pricing.OutcomeCoverageGap, Reason: pricing.ReasonCoverageGap}),
 	)
 
+	It("classifies a configured provider adapter construction failure as a distinct outage", func() {
+		Expect(pricing.ClassifyAdapterUnavailable()).To(Equal(pricing.Availability{
+			Outcome: pricing.OutcomeOutage, Reason: pricing.ReasonProviderUnavailable,
+		}))
+	})
+
+	DescribeTable("classifies exact-name provider mismatches and ambiguity",
+		func(scenario billingfake.Scenario, component pricing.ComponentRequest, want pricing.Availability) {
+			result, err := pricing.NewResolver(billingfake.New(scenario)).Resolve(context.Background(), pricing.Request{
+				Currency: "USD", Components: []pricing.ComponentRequest{component},
+			})
+			Expect(err).ToNot(HaveOccurred())
+			Expect(pricing.ClassifyResult(result)).To(Equal(want))
+		},
+		Entry("unknown service name is a gap", billingfake.Scenario{Services: []billingfake.ServiceSpec{{
+			ID: "service-1", Name: "compute_instance",
+		}}}, pricing.ComponentRequest{
+			Service: "unknown_service", Dimension: "instance_type", Values: map[string]string{"instance_type": "small"},
+		}, pricing.Availability{Outcome: pricing.OutcomeCoverageGap, Reason: pricing.ReasonCoverageGap}),
+		Entry("unknown dimension name is a gap", billingfake.Scenario{Services: []billingfake.ServiceSpec{{
+			ID: "service-1", Name: "compute_instance",
+		}}}, pricing.ComponentRequest{
+			Service: "compute_instance", Dimension: "unknown_dimension",
+			Values: map[string]string{"unknown_dimension": "small"},
+		}, pricing.Availability{Outcome: pricing.OutcomeCoverageGap, Reason: pricing.ReasonCoverageGap}),
+		Entry("duplicate service names are ambiguous", billingfake.Scenario{Services: []billingfake.ServiceSpec{
+			{ID: "service-1", Name: "compute_instance"}, {ID: "service-2", Name: "compute_instance"},
+		}}, pricing.ComponentRequest{
+			Service: "compute_instance", Dimension: "instance_type", Values: map[string]string{"instance_type": "small"},
+		}, pricing.Availability{Outcome: pricing.OutcomeAmbiguous, Reason: pricing.ReasonRateAmbiguous}),
+	)
+
 	DescribeTable("classifies gate status before provider pricing",
 		func(status pricing.GateStatus, want pricing.Availability) {
 			resolver := pricing.NewResolver(nil)

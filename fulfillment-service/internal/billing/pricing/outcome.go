@@ -60,6 +60,7 @@ const (
 	ReasonNoAssignment         = "BILLING_ACCOUNT_UNAVAILABLE"
 	ReasonAccountInactive      = "ACCOUNT_INACTIVE"
 	ReasonAccountUnknown       = "ACCOUNT_STATE_UNKNOWN"
+	ReasonProviderUnavailable  = "BILLING_PROVIDER_UNAVAILABLE"
 	// ReasonProviderError is used only when a provider lookup fails with an unclassified error (not a
 	// *billing.Error); every adapter in this codebase returns *billing.Error, so this is a defensive fallback.
 	ReasonProviderError = "BILLING_PROVIDER_ERROR"
@@ -85,8 +86,10 @@ type Availability struct {
 	Reason  string
 }
 
-// GateStatus describes the tenant's provider configuration and account assignment.
+// GateStatus describes the tenant's provider configuration and account assignment. ProviderKey is the stable provider
+// label used for metrics, never a tenant or account identifier.
 type GateStatus struct {
+	ProviderKey         string
 	Configured          bool
 	AssignmentConnected bool
 	AccountState        billing.AccountState
@@ -131,6 +134,12 @@ func ClassifyResult(result Result) Availability {
 		return Availability{Outcome: OutcomeCoverageGap, Reason: gapReason}
 	}
 	return Availability{Outcome: OutcomeCurrentComplete}
+}
+
+// ClassifyAdapterUnavailable classifies a configured provider whose adapter could not be constructed. This seam occurs
+// before Resolver.Resolve; it is an OUTAGE, not UNCONFIGURED, and remains distinct from transient provider-read errors.
+func ClassifyAdapterUnavailable() Availability {
+	return Availability{Outcome: OutcomeOutage, Reason: ReasonProviderUnavailable}
 }
 
 func classifyGateStatus(status GateStatus) (Availability, bool) {

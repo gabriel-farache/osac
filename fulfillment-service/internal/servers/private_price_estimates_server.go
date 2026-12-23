@@ -169,7 +169,9 @@ func (s *PrivatePriceEstimatesServer) Create(ctx context.Context,
 	adapter, err := requireAdapter(s.provider)
 	if err != nil {
 		if status.Code(err) == codes.Unavailable {
-			return nil, billingFailure(codes.FailedPrecondition, "billing pricing is unavailable", pricing.ReasonCoverageUnavailable)
+			availability := pricing.ClassifyAdapterUnavailable()
+			pricing.RecordAvailability(s.provider.Key(), availability)
+			return nil, billingFailure(codes.FailedPrecondition, "billing pricing is unavailable", availability.Reason)
 		}
 		return nil, err
 	}
@@ -219,6 +221,7 @@ func (s *PrivatePriceEstimatesServer) Create(ctx context.Context,
 		return nil, status.Error(codes.InvalidArgument, "configuration has invalid billable values")
 	}
 	availability := pricing.ClassifyResult(resolved)
+	pricing.RecordAvailability(s.provider.Key(), availability)
 	if availability.Outcome != pricing.OutcomeCurrentComplete {
 		return nil, priceEstimateResolutionError(availability)
 	}

@@ -201,6 +201,7 @@ func (r *tenantCatalogPricingResolver) resolve(ctx context.Context, target *cata
 	input catalogPricingInput) *publicv1.CatalogItemPricing {
 	baseCurrency := target.account.GetStatus().GetBaseCurrency()
 	if target.adapter == nil {
+		pricing.RecordAvailability(r.provider.Key(), pricing.ClassifyAdapterUnavailable())
 		return unavailableCatalogPricing(input, baseCurrency)
 	}
 	components := make([]pricing.ComponentRequest, 0, len(input.components))
@@ -212,17 +213,21 @@ func (r *tenantCatalogPricingResolver) resolve(ctx context.Context, target *cata
 		Fingerprint: pricing.Fingerprint(components), Currency: baseCurrency,
 	}
 	quote := r.pricer.Price(ctx, key, func(ctx context.Context) (pricing.Result, error) {
-		return pricing.NewResolver(target.adapter).Resolve(ctx, pricing.Request{
+		result, err := pricing.NewResolver(target.adapter).Resolve(ctx, pricing.Request{
 			Account:  billing.NewAccountRef(target.account.GetStatus().GetProviderAccountReference()),
 			Currency: baseCurrency, Components: components,
 		})
+		if err == nil && result.Aggregate != pricing.AggregateCurrent {
+			pricing.RecordAvailability(r.provider.Key(), pricing.ClassifyResult(result))
+		}
+		return result, err
 	})
-	return catalogPricingFromQuote(input, quote, baseCurrency)
+	return catalogPricingFromQuote(r.provider.Key(), input, quote, baseCurrency)
 }
 
 // catalogPricingFromQuote renders a quote as public pricing. Only a CURRENT quote carries an as-of time: a STALE one
 // is shown without it, and an UNAVAILABLE one carries no amount.
-func catalogPricingFromQuote(input catalogPricingInput, quote pricing.CatalogQuote,
+func catalogPricingFromQuote(provider string, input catalogPricingInput, quote pricing.CatalogQuote,
 	fallbackCurrency string) *publicv1.CatalogItemPricing {
 	currency := quote.Currency
 	if currency == "" {
@@ -232,7 +237,9 @@ func catalogPricingFromQuote(input catalogPricingInput, quote pricing.CatalogQuo
 	switch quote.Status {
 	case pricing.CatalogCurrent:
 		status = publicv1.CatalogPricingStatus_CATALOG_PRICING_STATUS_CURRENT
-		if pricing.ClassifyResult(quote.Result).Outcome != pricing.OutcomeCurrentComplete {
+		availability := pricing.ClassifyResult(quote.Result)
+		pricing.RecordAvailability(provider, availability)
+		if availability.Outcome != pricing.OutcomeCurrentComplete {
 			return unavailableCatalogPricing(input, currency)
 		}
 	case pricing.CatalogStale:

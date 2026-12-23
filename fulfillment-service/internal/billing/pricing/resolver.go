@@ -74,10 +74,11 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Result, error) {
 	return result, nil
 }
 
-// ResolveAvailability classifies a gate request, resolving rates fresh only when billing has a connected active
-// account. It deliberately accepts a request rather than a Result so cached catalog quotes cannot satisfy a gate.
+// ResolveAvailability classifies and records a gate request, resolving rates fresh only when billing has a connected
+// active account. It accepts a request rather than a Result so cached catalog quotes cannot satisfy a gate.
 func (r *Resolver) ResolveAvailability(ctx context.Context, status GateStatus, req Request) (Availability, error) {
 	if availability, done := classifyGateStatus(status); done {
+		RecordAvailability(status.ProviderKey, availability)
 		return availability, nil
 	}
 	if r == nil {
@@ -87,7 +88,9 @@ func (r *Resolver) ResolveAvailability(ctx context.Context, status GateStatus, r
 	if err != nil {
 		return Availability{}, err
 	}
-	return ClassifyResult(result), nil
+	availability := ClassifyResult(result)
+	RecordAvailability(status.ProviderKey, availability)
+	return availability, nil
 }
 
 // resolveCurrency returns the single current rate-card currency all services share, so one request is priced in one
