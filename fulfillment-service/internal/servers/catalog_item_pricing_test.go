@@ -132,7 +132,7 @@ func testCatalogPricing(provider *billing.Provider, resolver catalogPricingResol
 }
 
 func catalogPricingServerSpy(resolver *catalogPricingResolverSpy) *ComputeInstanceCatalogItemsServer {
-	server, err := NewComputeInstanceCatalogItemsServer().
+	server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 		SetLogger(logger).
 		SetAttributionLogic(attribution).
 		SetTenancyLogic(tenancy).
@@ -220,7 +220,7 @@ var _ = Describe("Public catalog item pricing", func() {
 	It("keeps each cluster node set's values together in one resolution", func() {
 		callCtx := catalogPricingCallerContext(testTenant)
 		resolver := &catalogPricingResolverSpy{}
-		server, err := NewClusterCatalogItemsServer().
+		server, err := NewClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 			SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
 			SetCatalogPricing(testCatalogPricing(nil, resolver)).Build()
 		Expect(err).ToNot(HaveOccurred())
@@ -366,7 +366,7 @@ var _ = Describe("Public catalog item pricing", func() {
 			User: "catalog-pricing-test", Tenant: testTenant, Tenants: auth.AllTenants,
 		})
 		resolver := &catalogPricingResolverSpy{}
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(nil, resolver)).Build()
 		Expect(err).ToNot(HaveOccurred())
 		_, err = server.Get(callCtx, publicv1.ComputeInstanceCatalogItemsGetRequest_builder{Id: uuid.NewString()}.Build())
@@ -412,7 +412,7 @@ var _ = Describe("Catalog pricing resolver", func() {
 					AttributeValues: []billing.AttributeValue{{Name: "instance_type", Value: "small"}}}}},
 			},
 		}}})
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(fake.Provider(), nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -454,7 +454,7 @@ var _ = Describe("Catalog pricing resolver", func() {
 				AttributeValues: []billing.AttributeValue{{Name: "instance_type", Value: "small"}},
 			}}}},
 		}}})
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(fake.Provider(), nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -496,7 +496,7 @@ var _ = Describe("Catalog pricing resolver", func() {
 					AttributeValues: []billing.AttributeValue{{Name: "boot_disk_size_gib", Value: "40"}}},
 			}}},
 		}}})
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(fake.Provider(), nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 		got, err := server.Get(catalogPricingCallerContext(tenantID),
@@ -515,7 +515,7 @@ var _ = Describe("Catalog pricing resolver", func() {
 			privatev1.BillingAccountState_BILLING_ACCOUNT_STATE_ACTIVE)
 		seedCatalogPricingAssignment(ctx, tenantID, accountID)
 		unbuilt := billing.NewProvider(billingfake.Key, nil, &billing.Error{Reason: billing.ReasonUnavailable, Op: "load config"})
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(unbuilt, nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -537,7 +537,7 @@ var _ = Describe("Catalog pricing resolver", func() {
 			privatev1.BillingAccountState_BILLING_ACCOUNT_STATE_INACTIVE)
 		seedCatalogPricingAssignment(ctx, inactiveTenant, inactiveAccount)
 		fake := billingfake.New(billingfake.Scenario{})
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(fake.Provider(), nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -556,7 +556,7 @@ var _ = Describe("Catalog pricing resolver", func() {
 		callCtx := catalogPricingCallerContext(testTenant)
 		id := seedSharedComputeCatalogPricingItem(ctx)
 		fake := billingfake.New(billingfake.Scenario{})
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(billing.NewProvider("", fake, nil), nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 		got, err := server.Get(callCtx, publicv1.ComputeInstanceCatalogItemsGetRequest_builder{Id: id}.Build())
@@ -579,7 +579,7 @@ var _ = Describe("Catalog pricing resolver", func() {
 		}.Build()
 		id := seedComputeCatalogPricingItem(callCtx, "condition-only-"+uuid.NewString(), testTenant, true, fields)
 		fake := billingfake.New(billingfake.Scenario{})
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(fake.Provider(), nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 		got, err := server.Get(callCtx, publicv1.ComputeInstanceCatalogItemsGetRequest_builder{Id: id}.Build())

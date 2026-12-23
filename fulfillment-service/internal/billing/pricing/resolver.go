@@ -75,7 +75,8 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Result, error) {
 }
 
 // ResolveAvailability classifies and records a gate request, resolving rates fresh only when billing has a connected
-// active account. It accepts a request rather than a Result so cached catalog quotes cannot satisfy a gate.
+// active account. An account that is otherwise eligible but has no adapter is an outage. It accepts a request rather
+// than a Result so cached catalog quotes cannot satisfy a gate.
 func (r *Resolver) ResolveAvailability(ctx context.Context, status GateStatus, req Request) (Availability, error) {
 	if availability, done := classifyGateStatus(status); done {
 		RecordAvailability(status.ProviderKey, availability)
@@ -83,6 +84,11 @@ func (r *Resolver) ResolveAvailability(ctx context.Context, status GateStatus, r
 	}
 	if r == nil {
 		return Availability{}, fmt.Errorf("pricing: resolver is nil")
+	}
+	if r.adapter == nil {
+		availability := ClassifyAdapterUnavailable()
+		RecordAvailability(status.ProviderKey, availability)
+		return availability, nil
 	}
 	result, err := r.Resolve(ctx, req)
 	if err != nil {

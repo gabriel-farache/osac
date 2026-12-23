@@ -318,10 +318,10 @@ var _ = Describe("Compute instance type deletion concurrency", func() {
 		types, err := NewPrivateInstanceTypesServer().SetLogger(logger).
 			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).NotTo(HaveOccurred())
-		computeCatalog, err := NewPrivateComputeInstanceCatalogItemsServer().SetLogger(logger).
+		computeCatalog, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).
 			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).NotTo(HaveOccurred())
-		clusterCatalog, err := NewPrivateClusterCatalogItemsServer().SetLogger(logger).
+		clusterCatalog, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).
 			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).NotTo(HaveOccurred())
 		const typeID = "catalog-concurrency-type"

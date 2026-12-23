@@ -33,6 +33,7 @@ type ComputeInstanceCatalogItemsServerBuilder struct {
 	attributionLogic  auth.AttributionLogic
 	tenancyLogic      auth.TenancyLogic
 	metricsRegisterer prometheus.Registerer
+	billingGate       *BillingCoverageGate
 }
 
 var _ publicv1.ComputeInstanceCatalogItemsServer = (*ComputeInstanceCatalogItemsServer)(nil)
@@ -59,6 +60,13 @@ func (b *ComputeInstanceCatalogItemsServerBuilder) SetLogger(value *slog.Logger)
 // SetCatalogPricing sets the component that prices the catalog reads. This is mandatory.
 func (b *ComputeInstanceCatalogItemsServerBuilder) SetCatalogPricing(value *CatalogPricing) *ComputeInstanceCatalogItemsServerBuilder {
 	b.pricing = value
+	return b
+}
+
+// SetBillingCoverageGate sets the gate that the private catalog server uses when a tenant-owned item is published.
+// This is mandatory.
+func (b *ComputeInstanceCatalogItemsServerBuilder) SetBillingCoverageGate(value *BillingCoverageGate) *ComputeInstanceCatalogItemsServerBuilder {
+	b.billingGate = value
 	return b
 }
 
@@ -110,6 +118,7 @@ func (b *ComputeInstanceCatalogItemsServerBuilder) Build() (result *ComputeInsta
 		SetAttributionLogic(b.attributionLogic).
 		SetTenancyLogic(b.tenancyLogic).
 		SetMetricsRegisterer(b.metricsRegisterer).
+		SetBillingCoverageGate(b.billingGate).
 		SetFilterDesc((*publicv1.ComputeInstanceCatalogItem)(nil).ProtoReflect().Descriptor()).
 		Build()
 	if err != nil {

@@ -2334,7 +2334,7 @@ var _ = Describe("Private compute instances server", func() {
 						Editable: privatev1.EditableUserDataSourceField_builder{DefaultValue: source}.Build(),
 					}.Build()
 				}
-				catalogs, err := NewPrivateComputeInstanceCatalogItemsServer().SetLogger(logger).
+				catalogs, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).
 					SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 				Expect(err).NotTo(HaveOccurred())
 				catalog, err := catalogs.Create(ctx, privatev1.ComputeInstanceCatalogItemsCreateRequest_builder{

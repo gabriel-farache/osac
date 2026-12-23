@@ -23,8 +23,6 @@ import (
 
 	"github.com/osac-project/osac/fulfillment-service/internal/billing"
 	"github.com/osac-project/osac/fulfillment-service/internal/billing/pricing"
-	"github.com/osac-project/osac/fulfillment-service/internal/database/dao"
-	privatev1 "github.com/osac-project/osac/proto/gen/osac/private/v1"
 	publicv1 "github.com/osac-project/osac/proto/gen/osac/public/v1"
 )
 
@@ -128,26 +126,7 @@ func (b *CatalogPricingBuilder) Build() (result *CatalogPricing, err error) {
 // newTenantResolver builds the DAOs that read tenant billing and the tenant resolver that uses them.
 func (b *CatalogPricingBuilder) newTenantResolver(
 	pricer *pricing.CatalogPricer) (*tenantCatalogPricingResolver, error) {
-	tenantAssignments, err := dao.NewGenericDAO[*privatev1.TenantBillingAssignment]().
-		SetLogger(b.logger).
-		SetTableName("tenant_billing_assignments").
-		SetTenancyLogic(billingAssignmentTenancy{inventory: true}).
-		Build()
-	if err != nil {
-		return nil, err
-	}
-	billingAccounts, err := dao.NewGenericDAO[*privatev1.BillingAccount]().
-		SetLogger(b.logger).
-		SetTableName("billing_accounts").
-		SetTenancyLogic(billingAccountsTenancy{}).
-		Build()
-	if err != nil {
-		return nil, err
-	}
-	tenants, err := dao.NewGenericDAO[*privatev1.Tenant]().
-		SetLogger(b.logger).
-		SetTenancyLogic(billingAssignmentTenancy{inventory: true}).
-		Build()
+	daos, err := newTenantBillingDAOs(b.logger, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -155,9 +134,9 @@ func (b *CatalogPricingBuilder) newTenantResolver(
 		SetLogger(b.logger).
 		SetProvider(b.provider).
 		SetPricer(pricer).
-		SetBindings(tenantAssignments).
-		SetAccounts(billingAccounts).
-		SetTenants(tenants).
+		SetBindings(daos.assignments).
+		SetAccounts(daos.accounts).
+		SetTenants(daos.tenants).
 		Build()
 }
 

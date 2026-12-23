@@ -938,7 +938,7 @@ var _ = Describe("Private clusters server", func() {
 			})
 
 			DescribeTable("applies virtual-machine catalog policies before validating the complete cluster", func(editable, mixed bool) {
-				catalogs, err := NewPrivateClusterCatalogItemsServer().
+				catalogs, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 					SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 				Expect(err).ToNot(HaveOccurred())
 				nodes := map[string]*privatev1.ClusterCatalogNodeSet{

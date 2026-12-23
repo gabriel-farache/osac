@@ -39,7 +39,7 @@ import (
 var _ = Describe("Private compute instance catalog items server", func() {
 	Describe("Creation", func() {
 		It("Can be built if all the required parameters are set", func() {
-			server, err := NewPrivateComputeInstanceCatalogItemsServer().
+			server, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
@@ -49,7 +49,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 		})
 
 		It("Fails if logger is not set", func() {
-			server, err := NewPrivateComputeInstanceCatalogItemsServer().
+			server, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
 				Build()
@@ -58,7 +58,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 		})
 
 		It("Fails if attribution logic is not set", func() {
-			server, err := NewPrivateComputeInstanceCatalogItemsServer().
+			server, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetTenancyLogic(tenancy).
 				Build()
@@ -68,7 +68,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 		})
 
 		It("Fails if tenancy logic is not set", func() {
-			server, err := NewPrivateComputeInstanceCatalogItemsServer().
+			server, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				Build()
@@ -102,7 +102,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 				return seedComputeCatalogItemTemplate(setup, testTenant, "", "locked-template")
 			})
 			Expect(err).NotTo(HaveOccurred())
-			items, err := NewPrivateComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			items, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 			Expect(err).NotTo(HaveOccurred())
 			err = transactions.Run(background, func(authoring context.Context) {
 				_, err := items.Create(authoring, privatev1.ComputeInstanceCatalogItemsCreateRequest_builder{
@@ -155,7 +155,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 			var err error
 
 			// Create the server:
-			server, err = NewPrivateComputeInstanceCatalogItemsServer().
+			server, err = NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
@@ -1484,7 +1484,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 				restrictedTenancy.EXPECT().DetermineDefaultTenant(gomock.Any()).
 					Return(testTenant, nil).AnyTimes()
 
-				restrictedServer, err := NewPrivateComputeInstanceCatalogItemsServer().
+				restrictedServer, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 					SetLogger(logger).
 					SetAttributionLogic(attribution).
 					SetTenancyLogic(restrictedTenancy).
@@ -1529,7 +1529,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 						Return(collections.NewSet(defaultTenant), nil).AnyTimes()
 					mockTenancy.EXPECT().DetermineDefaultTenant(gomock.Any()).
 						Return(defaultTenant, nil).AnyTimes()
-					s, err := NewPrivateComputeInstanceCatalogItemsServer().
+					s, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 						SetLogger(logger).
 						SetAttributionLogic(attribution).
 						SetTenancyLogic(mockTenancy).
@@ -1668,7 +1668,7 @@ var _ = Describe("Private compute instance catalog items server", func() {
 var _ = Describe("Catalog publication and references", func() {
 	It("rejects cross-tenant full dependencies even for an author with total visibility", func() {
 		Expect(seedComputeCatalogItemTemplate(ctx, testTenant, "", "tenant-template")).To(Succeed())
-		server, err := NewPrivateComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		server, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).ToNot(HaveOccurred())
 		_, err = server.Create(ctx, privatev1.ComputeInstanceCatalogItemsCreateRequest_builder{Object: privatev1.ComputeInstanceCatalogItem_builder{
 			Metadata: privatev1.Metadata_builder{Name: "shared-offering", Tenant: auth.SharedTenant}.Build(), Title: "Shared",

@@ -17,8 +17,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"buf.build/go/protovalidate"
+	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/osac-project/osac/fulfillment-service/internal/database"
@@ -84,6 +86,58 @@ func (b *TenantBillingAttributionBuilder) Build() (result *TenantBillingAttribut
 	}
 	result = &TenantBillingAttribution{bindings: b.bindings, accounts: b.accounts, tenants: b.tenants}
 	return
+}
+
+type tenantBillingDAOs struct {
+	assignments *dao.GenericDAO[*privatev1.TenantBillingAssignment]
+	accounts    *dao.GenericDAO[*privatev1.BillingAccount]
+	tenants     *dao.GenericDAO[*privatev1.Tenant]
+}
+
+func newTenantBillingDAOs(logger *slog.Logger, metricsRegisterer prometheus.Registerer) (tenantBillingDAOs, error) {
+	var result tenantBillingDAOs
+	assignments, err := dao.NewGenericDAO[*privatev1.TenantBillingAssignment]().
+		SetLogger(logger).
+		SetTableName("tenant_billing_assignments").
+		SetTenancyLogic(billingAssignmentTenancy{inventory: true}).
+		SetMetricsRegisterer(metricsRegisterer).
+		Build()
+	if err != nil {
+		return result, err
+	}
+	accounts, err := dao.NewGenericDAO[*privatev1.BillingAccount]().
+		SetLogger(logger).
+		SetTableName("billing_accounts").
+		SetTenancyLogic(billingAccountsTenancy{}).
+		SetMetricsRegisterer(metricsRegisterer).
+		Build()
+	if err != nil {
+		return result, err
+	}
+	tenants, err := dao.NewGenericDAO[*privatev1.Tenant]().
+		SetLogger(logger).
+		SetTenancyLogic(billingAssignmentTenancy{inventory: true}).
+		SetMetricsRegisterer(metricsRegisterer).
+		Build()
+	if err != nil {
+		return result, err
+	}
+	return tenantBillingDAOs{assignments: assignments, accounts: accounts, tenants: tenants}, nil
+}
+
+// newTenantBillingAttributionFor builds the attribution over the billing assignment, account and tenant DAOs. The
+// assignment DAO reads with inventory visibility, so a foreign current assignment is still detected.
+func newTenantBillingAttributionFor(logger *slog.Logger,
+	metricsRegisterer prometheus.Registerer) (*TenantBillingAttribution, error) {
+	daos, err := newTenantBillingDAOs(logger, metricsRegisterer)
+	if err != nil {
+		return nil, err
+	}
+	return NewTenantBillingAttribution().
+		SetBindings(daos.assignments).
+		SetAccounts(daos.accounts).
+		SetTenants(daos.tenants).
+		Build()
 }
 
 // currentAssignmentPredicate completes `<alias>.data` in SQL to select a current, not yet closed, assignment. Every

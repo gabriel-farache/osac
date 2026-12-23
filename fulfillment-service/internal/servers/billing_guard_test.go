@@ -70,7 +70,7 @@ var _ = Describe("Billing account eligibility for tenant-scoped reads", func() {
 			rateCards, err := NewPrivateProviderRateCardItemsServer().SetLogger(logger).SetProvider(fake.Provider()).
 				SetTenancyLogic(tenancy).SetMetricsRegisterer(prometheus.NewRegistry()).Build()
 			Expect(err).ToNot(HaveOccurred())
-			catalog, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+			catalog, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(fake.Provider(), nil)).Build()
 			Expect(err).ToNot(HaveOccurred())
 

@@ -119,29 +119,7 @@ func (b *PrivatePriceEstimatesServerBuilder) Build() (*PrivatePriceEstimatesServ
 	if err != nil {
 		return nil, err
 	}
-	assignments, err := dao.NewGenericDAO[*privatev1.TenantBillingAssignment]().
-		SetLogger(b.logger).SetTableName("tenant_billing_assignments").
-		SetTenancyLogic(billingAssignmentTenancy{inventory: true}).Build()
-	if err != nil {
-		return nil, err
-	}
-	accounts, err := dao.NewGenericDAO[*privatev1.BillingAccount]().
-		SetLogger(b.logger).SetTableName("billing_accounts").
-		SetTenancyLogic(billingAccountsTenancy{}).Build()
-	if err != nil {
-		return nil, err
-	}
-	tenants, err := dao.NewGenericDAO[*privatev1.Tenant]().
-		SetLogger(b.logger).
-		SetTenancyLogic(billingAssignmentTenancy{inventory: true}).Build()
-	if err != nil {
-		return nil, err
-	}
-	attribution, err := NewTenantBillingAttribution().
-		SetBindings(assignments).
-		SetAccounts(accounts).
-		SetTenants(tenants).
-		Build()
+	attribution, err := newTenantBillingAttributionFor(b.logger, b.metricsRegisterer)
 	if err != nil {
 		return nil, err
 	}

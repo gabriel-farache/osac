@@ -33,6 +33,7 @@ type ClusterCatalogItemsServerBuilder struct {
 	attributionLogic  auth.AttributionLogic
 	tenancyLogic      auth.TenancyLogic
 	metricsRegisterer prometheus.Registerer
+	billingGate       *BillingCoverageGate
 }
 
 var _ publicv1.ClusterCatalogItemsServer = (*ClusterCatalogItemsServer)(nil)
@@ -59,6 +60,13 @@ func (b *ClusterCatalogItemsServerBuilder) SetLogger(value *slog.Logger) *Cluste
 // SetCatalogPricing sets the component that prices the catalog reads. This is mandatory.
 func (b *ClusterCatalogItemsServerBuilder) SetCatalogPricing(value *CatalogPricing) *ClusterCatalogItemsServerBuilder {
 	b.pricing = value
+	return b
+}
+
+// SetBillingCoverageGate sets the gate that the private catalog server uses when a tenant-owned item is published.
+// This is mandatory.
+func (b *ClusterCatalogItemsServerBuilder) SetBillingCoverageGate(value *BillingCoverageGate) *ClusterCatalogItemsServerBuilder {
+	b.billingGate = value
 	return b
 }
 
@@ -110,6 +118,7 @@ func (b *ClusterCatalogItemsServerBuilder) Build() (result *ClusterCatalogItemsS
 		SetAttributionLogic(b.attributionLogic).
 		SetTenancyLogic(b.tenancyLogic).
 		SetMetricsRegisterer(b.metricsRegisterer).
+		SetBillingCoverageGate(b.billingGate).
 		SetFilterDesc((*publicv1.ClusterCatalogItem)(nil).ProtoReflect().Descriptor()).
 		Build()
 	if err != nil {

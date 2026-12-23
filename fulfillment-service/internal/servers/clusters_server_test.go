@@ -1736,7 +1736,7 @@ var _ = Describe("Clusters server", func() {
 		})
 
 		It("permits ordinary version updates after catalog item deletion", func() {
-			catalogs, err := NewPrivateClusterCatalogItemsServer().
+			catalogs, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).

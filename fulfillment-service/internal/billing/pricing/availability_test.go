@@ -125,6 +125,16 @@ var _ = Describe("Availability classification", func() {
 			pricing.Availability{Outcome: pricing.OutcomeAccountUnknown, Reason: pricing.ReasonAccountUnknown}),
 	)
 
+	It("reports an outage, not a malformed request, when an eligible account has no provider adapter", func() {
+		resolver := pricing.NewResolver(nil)
+		got, err := resolver.ResolveAvailability(context.Background(),
+			pricing.GateStatus{Configured: true, AssignmentConnected: true, AccountState: billing.AccountActive},
+			pricing.Request{Components: []pricing.ComponentRequest{{Service: "compute_instance", Dimension: "instance_type",
+				Values: map[string]string{"instance_type": "small"}}}})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(got).To(Equal(pricing.Availability{Outcome: pricing.OutcomeOutage, Reason: pricing.ReasonProviderUnavailable}))
+	})
+
 	It("resolves fresh pricing for an active connected account", func() {
 		adapter := billingfake.New(billingfake.Scenario{Services: []billingfake.ServiceSpec{{
 			ID: "service-1", Name: "compute_instance",

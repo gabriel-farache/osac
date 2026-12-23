@@ -33,7 +33,7 @@ import (
 var _ = Describe("Private cluster catalog items server", func() {
 	Describe("Creation", func() {
 		It("Can be built if all the required parameters are set", func() {
-			server, err := NewPrivateClusterCatalogItemsServer().
+			server, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
@@ -43,7 +43,7 @@ var _ = Describe("Private cluster catalog items server", func() {
 		})
 
 		It("Fails if logger is not set", func() {
-			server, err := NewPrivateClusterCatalogItemsServer().
+			server, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
 				Build()
@@ -52,7 +52,7 @@ var _ = Describe("Private cluster catalog items server", func() {
 		})
 
 		It("Fails if attribution logic is not set", func() {
-			server, err := NewPrivateClusterCatalogItemsServer().
+			server, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetTenancyLogic(tenancy).
 				Build()
@@ -62,7 +62,7 @@ var _ = Describe("Private cluster catalog items server", func() {
 		})
 
 		It("Fails if tenancy logic is not set", func() {
-			server, err := NewPrivateClusterCatalogItemsServer().
+			server, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				Build()
@@ -79,7 +79,7 @@ var _ = Describe("Private cluster catalog items server", func() {
 			var err error
 
 			// Create the server:
-			server, err = NewPrivateClusterCatalogItemsServer().
+			server, err = NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
@@ -958,7 +958,7 @@ var _ = Describe("Private cluster catalog items server", func() {
 
 			BeforeEach(func() {
 				var err error
-				validatedServer, err = NewPrivateClusterCatalogItemsServer().
+				validatedServer, err = NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 					SetLogger(logger).
 					SetAttributionLogic(attribution).
 					SetTenancyLogic(tenancy).

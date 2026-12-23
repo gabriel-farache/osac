@@ -153,6 +153,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 
 	// The catalog pricing component serves only the catalog servers, so it is built only when one of them is enabled.
 	var catalogPricing *servers.CatalogPricing
+	var billingGate *servers.BillingCoverageGate
 	if deps.Services.CaaS || deps.Services.VMaaS {
 		var err error
 		catalogPricing, err = servers.NewCatalogPricing().
@@ -163,6 +164,14 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 			Build()
 		if err != nil {
 			return nil, fmt.Errorf("failed to create catalog pricing: %w", err)
+		}
+		billingGate, err = servers.NewBillingCoverageGate().
+			SetLogger(deps.Logger).
+			SetProvider(deps.BillingProvider).
+			SetMetricsRegisterer(deps.MetricsRegisterer).
+			Build()
+		if err != nil {
+			return nil, fmt.Errorf("failed to create billing coverage gate: %w", err)
 		}
 	}
 
@@ -197,6 +206,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 		clusterCatalogItemsServer, err := servers.NewClusterCatalogItemsServer().
 			SetLogger(deps.Logger).
 			SetCatalogPricing(catalogPricing).
+			SetBillingCoverageGate(billingGate).
 			SetAttributionLogic(deps.PublicAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
@@ -212,6 +222,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 		computeInstanceCatalogItemsServer, err := servers.NewComputeInstanceCatalogItemsServer().
 			SetLogger(deps.Logger).
 			SetCatalogPricing(catalogPricing).
+			SetBillingCoverageGate(billingGate).
 			SetAttributionLogic(deps.PublicAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
@@ -254,6 +265,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 			SetAttributionLogic(deps.PrivateAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
+			SetBillingCoverageGate(billingGate).
 			Build()
 		if err != nil {
 			return nil, fmt.Errorf("failed to create private cluster catalog items server: %w", err)
@@ -268,6 +280,7 @@ func RegisterResourceServers(ctx context.Context, registrar grpc.ServiceRegistra
 			SetAttributionLogic(deps.PrivateAttributionLogic).
 			SetTenancyLogic(deps.TenancyLogic).
 			SetMetricsRegisterer(deps.MetricsRegisterer).
+			SetBillingCoverageGate(billingGate).
 			Build()
 		if err != nil {
 			return nil, fmt.Errorf("failed to create private compute instance catalog items server: %w", err)

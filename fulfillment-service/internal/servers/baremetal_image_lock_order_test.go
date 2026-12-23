@@ -67,7 +67,7 @@ var _ = Describe("Bare metal image request ordering", func() {
 			Expect(err).NotTo(HaveOccurred())
 		}
 		Expect(seedComputeCatalogItemTemplate(ctx, testTenant, "", "image-cycle-template")).To(Succeed())
-		computeCatalog, err := NewPrivateComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		computeCatalog, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).NotTo(HaveOccurred())
 		baremetalTemplates, err := NewPrivateBareMetalInstanceTemplatesServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).NotTo(HaveOccurred())

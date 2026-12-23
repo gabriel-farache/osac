@@ -1190,7 +1190,7 @@ func catalogItemFinalizerCases() []publicFinalizerCase {
 	return []publicFinalizerCase{
 		{privatev1.ComputeInstanceCatalogItems_ServiceDesc.ServiceName, func() publicFinalizerOps {
 			GinkgoHelper()
-			server, err := NewComputeInstanceCatalogItemsServer().
+			server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
 				SetCatalogPricing(testCatalogPricing(nil, nil)).Build()
 			Expect(err).ToNot(HaveOccurred())
@@ -1200,7 +1200,7 @@ func catalogItemFinalizerCases() []publicFinalizerCase {
 		}},
 		{privatev1.ClusterCatalogItems_ServiceDesc.ServiceName, func() publicFinalizerOps {
 			GinkgoHelper()
-			server, err := NewClusterCatalogItemsServer().
+			server, err := NewClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
 				SetCatalogPricing(testCatalogPricing(nil, nil)).Build()
 			Expect(err).ToNot(HaveOccurred())

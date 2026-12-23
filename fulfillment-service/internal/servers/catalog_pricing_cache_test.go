@@ -81,7 +81,7 @@ func cacheTestServer(provider *billing.Provider, pricer *pricing.CatalogPricer,
 	catalogPricing, err := NewCatalogPricing().SetLogger(logger).SetProvider(provider).SetCatalogPricer(pricer).
 		SetMetricsRegisterer(registerer).Build()
 	Expect(err).ToNot(HaveOccurred())
-	server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).
+	server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).
 		SetTenancyLogic(tenancy).SetCatalogPricing(catalogPricing).Build()
 	Expect(err).ToNot(HaveOccurred())
 	return server
