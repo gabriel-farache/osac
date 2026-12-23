@@ -232,6 +232,9 @@ func catalogPricingFromQuote(input catalogPricingInput, quote pricing.CatalogQuo
 	switch quote.Status {
 	case pricing.CatalogCurrent:
 		status = publicv1.CatalogPricingStatus_CATALOG_PRICING_STATUS_CURRENT
+		if pricing.ClassifyResult(quote.Result).Outcome != pricing.OutcomeCurrentComplete {
+			return unavailableCatalogPricing(input, currency)
+		}
 	case pricing.CatalogStale:
 		status = publicv1.CatalogPricingStatus_CATALOG_PRICING_STATUS_STALE
 	default:
@@ -244,7 +247,7 @@ func catalogPricingFromQuote(input catalogPricingInput, quote pricing.CatalogQuo
 	pricedComponents := make([]*publicv1.CatalogPriceComponent, 0, len(input.components))
 	for index, component := range input.components {
 		resolved := quote.Result.Components[index]
-		if resolved.State != pricing.StateCovered {
+		if status == publicv1.CatalogPricingStatus_CATALOG_PRICING_STATUS_STALE && resolved.State != pricing.StateCovered {
 			return unavailableCatalogPricing(input, currency)
 		}
 		pricedComponents = append(pricedComponents, publicv1.CatalogPriceComponent_builder{

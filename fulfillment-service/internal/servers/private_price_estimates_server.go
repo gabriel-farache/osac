@@ -218,8 +218,9 @@ func (s *PrivatePriceEstimatesServer) Create(ctx context.Context,
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, "configuration has invalid billable values")
 	}
-	if resolved.Aggregate != pricing.AggregateCurrent {
-		return nil, priceEstimateResolutionError(resolved)
+	availability := pricing.ClassifyResult(resolved)
+	if availability.Outcome != pricing.OutcomeCurrentComplete {
+		return nil, priceEstimateResolutionError(availability)
 	}
 
 	responseComponents := make([]*privatev1.PriceEstimateComponent, 0, len(resolved.Components))
@@ -500,20 +501,11 @@ func newEstimateComponent(service, dimension, description string, values map[str
 	}
 }
 
-// priceEstimateResolutionError maps a non-current result to FAILED_PRECONDITION: the first unavailable or ambiguous
-// component keeps a currency or rate-shape reason (else coverage unavailable), and gaps alone give coverage gap.
-func priceEstimateResolutionError(result pricing.Result) error {
-	for _, component := range result.Components {
-		if component.State != pricing.StateUnavailable && component.State != pricing.StateAmbiguous {
-			continue
-		}
-		reason := pricing.ReasonCoverageUnavailable
-		switch component.Reason {
-		case pricing.ReasonCurrencyMismatch, pricing.ReasonCurrencyUnresolved, pricing.ReasonRateShapeUnsupported,
-			pricing.ReasonRateAmbiguous:
-			reason = component.Reason
-		}
-		return billingFailure(codes.FailedPrecondition, "one or more required rates are unavailable", reason)
+// priceEstimateResolutionError maps a non-current availability to FAILED_PRECONDITION without changing its reason.
+func priceEstimateResolutionError(availability pricing.Availability) error {
+	message := "one or more required rates are missing"
+	if availability.Outcome != pricing.OutcomeCoverageGap || availability.Reason != pricing.ReasonCoverageGap {
+		message = "one or more required rates are unavailable"
 	}
-	return billingFailure(codes.FailedPrecondition, "one or more required rates are missing", pricing.ReasonCoverageGap)
+	return billingFailure(codes.FailedPrecondition, message, availability.Reason)
 }
