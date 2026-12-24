@@ -104,6 +104,11 @@ func (f *fakeAdapter) ListPriceableAttributes(context.Context, billing.ServiceRe
 
 // ListServiceRateCardCurrencies implements billing.Adapter.
 func (f *fakeAdapter) ListServiceRateCardCurrencies(_ context.Context, svc billing.ServiceRef) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.services[svc.ID()]; !ok {
+		return nil, billing.ErrServiceNotFound
+	}
 	return slices.Sorted(maps.Keys(f.rates[svc.ID()])), nil
 }
 

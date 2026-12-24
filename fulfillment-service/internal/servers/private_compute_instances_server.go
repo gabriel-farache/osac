@@ -44,6 +44,7 @@ type PrivateComputeInstancesServerBuilder struct {
 	logger             *slog.Logger
 	attributionLogic   auth.AttributionLogic
 	tenancyLogic       auth.TenancyLogic
+	billingGate        *BillingCoverageGate
 	metricsRegisterer  prometheus.Registerer
 	filterDesc         protoreflect.MessageDescriptor
 	secretStore        vault.SecretStore
@@ -57,6 +58,7 @@ type PrivateComputeInstancesServer struct {
 
 	logger             *slog.Logger
 	tenancyLogic       auth.TenancyLogic
+	billingGate        *BillingCoverageGate
 	generic            *GenericServer[*privatev1.ComputeInstance]
 	templatesDao       *dao.GenericDAO[*privatev1.ComputeInstanceTemplate]
 	catalogItemsDao    *dao.GenericDAO[*privatev1.ComputeInstanceCatalogItem]
@@ -95,6 +97,11 @@ func (b *PrivateComputeInstancesServerBuilder) SetTenancyLogic(value auth.Tenanc
 	return b
 }
 
+func (b *PrivateComputeInstancesServerBuilder) SetBillingCoverageGate(value *BillingCoverageGate) *PrivateComputeInstancesServerBuilder {
+	b.billingGate = value
+	return b
+}
+
 // SetMetricsRegisterer sets the Prometheus registerer used to register the metrics for the underlying database
 // access objects. This is optional. If not set, no metrics will be recorded.
 func (b *PrivateComputeInstancesServerBuilder) SetMetricsRegisterer(value prometheus.Registerer) *PrivateComputeInstancesServerBuilder {
@@ -129,6 +136,10 @@ func (b *PrivateComputeInstancesServerBuilder) Build() (result *PrivateComputeIn
 	}
 	if b.tenancyLogic == nil {
 		err = errors.New("tenancy logic is mandatory")
+		return
+	}
+	if b.billingGate == nil {
+		err = errors.New("billing coverage gate is mandatory")
 		return
 	}
 
@@ -270,6 +281,7 @@ func (b *PrivateComputeInstancesServerBuilder) Build() (result *PrivateComputeIn
 		guards:             guards,
 		logger:             b.logger,
 		tenancyLogic:       b.tenancyLogic,
+		billingGate:        b.billingGate,
 		generic:            generic,
 		templatesDao:       templatesDao,
 		catalogItemsDao:    catalogItemsDao,
@@ -310,6 +322,22 @@ func (s *PrivateComputeInstancesServer) Get(ctx context.Context,
 }
 
 func (s *PrivateComputeInstancesServer) Create(ctx context.Context, request *privatev1.ComputeInstancesCreateRequest) (response *privatev1.ComputeInstancesCreateResponse, err error) {
+	preflight, err := s.generic.prepareForCreate(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	components, componentsKnown, err := s.billingGateCreateComponents(ctx, preflight)
+	if err != nil {
+		return nil, err
+	}
+	if componentsKnown && len(components) == 0 {
+		recordNoMeteredBillingComponents(ctx, s.logger)
+	}
+	checkedFingerprint, checked, err := checkResourceBillingCoverage(ctx, s.billingGate,
+		preflight.GetMetadata().GetTenant(), "", true, components)
+	if err != nil {
+		return nil, err
+	}
 	var warnings []string
 	err = s.generic.CreateWithCandidatePreparation(ctx, request, &response, func(ctx context.Context, _ *privatev1.ComputeInstance, candidate *privatev1.ComputeInstance) error {
 		if err := lockTenantForCreate(ctx, candidate.GetMetadata().GetTenant()); err != nil {
@@ -319,7 +347,21 @@ func (s *PrivateComputeInstancesServer) Create(ctx context.Context, request *pri
 		if err == nil && candidate.GetSpec().GetAutoExternalIpAttachment() {
 			ensureComputeInstanceFinalizer(candidate, finalizers.Controller)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		finalComponents, err := s.computeInstanceBillingComponents(ctx, candidate, false)
+		if err != nil {
+			if checked {
+				return billingCoverageInputsChangedError()
+			}
+			if billingCoverageConfiguredForTenant(s.billingGate, candidate.GetMetadata().GetTenant()) {
+				return computeInstanceBillingDerivationError(candidate)
+			}
+			return nil
+		}
+		return verifyResourceBillingCoverage(s.billingGate, checkedFingerprint, checked,
+			candidate.GetMetadata().GetTenant(), true, finalComponents)
 	})
 	if err != nil {
 		return
@@ -494,6 +536,15 @@ func (s *PrivateComputeInstancesServer) Update(ctx context.Context,
 		err = grpcstatus.Errorf(grpccodes.InvalidArgument, "compute instance id is mandatory")
 		return
 	}
+	currentSnapshot, preflight, err := mergeBillingGateUpdateCandidate(ctx, s.generic,
+		computeInstance, request.GetUpdateMask())
+	if err != nil {
+		return nil, err
+	}
+	checkedFingerprint, checked, err := s.checkBillingCoverageForUpdate(ctx, currentSnapshot, preflight)
+	if err != nil {
+		return nil, err
+	}
 
 	var warnings []string
 	var resizeNoOp bool
@@ -548,6 +599,9 @@ func (s *PrivateComputeInstancesServer) Update(ctx context.Context,
 			}
 		}
 		if err := rejectStateChangeWhileDeleting(current, candidate, current.GetMetadata()); err != nil {
+			return err
+		}
+		if err := s.verifyBillingCoverageForUpdate(ctx, checkedFingerprint, checked, current, candidate); err != nil {
 			return err
 		}
 		return warnOrRollback(ctx, s.logger,

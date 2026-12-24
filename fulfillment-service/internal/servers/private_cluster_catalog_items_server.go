@@ -36,6 +36,7 @@ type PrivateClusterCatalogItemsServerBuilder struct {
 	tenancyLogic      auth.TenancyLogic
 	metricsRegisterer prometheus.Registerer
 	filterDesc        protoreflect.MessageDescriptor
+	billingGate       *BillingCoverageGate
 }
 
 var _ privatev1.ClusterCatalogItemsServer = (*PrivateClusterCatalogItemsServer)(nil)
@@ -51,6 +52,7 @@ type PrivateClusterCatalogItemsServer struct {
 	generic                   *GenericServer[*privatev1.ClusterCatalogItem]
 	bareMetalInstanceTypesDao *dao.GenericDAO[*privatev1.BareMetalInstanceType]
 	instanceTypesDao          *dao.GenericDAO[*privatev1.InstanceType]
+	billingGate               *BillingCoverageGate
 }
 
 func NewPrivateClusterCatalogItemsServer() *PrivateClusterCatalogItemsServerBuilder {
@@ -84,6 +86,13 @@ func (b *PrivateClusterCatalogItemsServerBuilder) SetFilterDesc(value protorefle
 	return b
 }
 
+// SetBillingCoverageGate sets the gate that checks billing coverage before a tenant-owned item is published. This is
+// mandatory.
+func (b *PrivateClusterCatalogItemsServerBuilder) SetBillingCoverageGate(value *BillingCoverageGate) *PrivateClusterCatalogItemsServerBuilder {
+	b.billingGate = value
+	return b
+}
+
 func (b *PrivateClusterCatalogItemsServerBuilder) Build() (result *PrivateClusterCatalogItemsServer, err error) {
 	if b.logger == nil {
 		err = errors.New("logger is mandatory")
@@ -91,6 +100,10 @@ func (b *PrivateClusterCatalogItemsServerBuilder) Build() (result *PrivateCluste
 	}
 	if b.tenancyLogic == nil {
 		err = errors.New("tenancy logic is mandatory")
+		return
+	}
+	if b.billingGate == nil {
+		err = errors.New("billing coverage gate is mandatory")
 		return
 	}
 
@@ -188,6 +201,7 @@ func (b *PrivateClusterCatalogItemsServerBuilder) Build() (result *PrivateCluste
 		securityGroupsDao:         securityGroupsDao,
 		addOnOperatorsDao:         addOnOperatorsDao,
 		generic:                   generic,
+		billingGate:               b.billingGate,
 	}
 	return
 }
@@ -206,28 +220,70 @@ func (s *PrivateClusterCatalogItemsServer) Get(ctx context.Context,
 
 func (s *PrivateClusterCatalogItemsServer) Create(ctx context.Context,
 	request *privatev1.ClusterCatalogItemsCreateRequest) (response *privatev1.ClusterCatalogItemsCreateResponse, err error) {
-	err = s.generic.CreateWithCandidatePreparation(ctx, request, &response, s.prepareCatalogItemCandidate)
+	preflight, err := s.generic.prepareForCreate(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	if preflight.GetPublished() {
+		if err := s.prepareBillingGateCandidate(ctx, preflight); err != nil {
+			return nil, err
+		}
+	}
+	checkedFingerprint, checked, err := checkCatalogPublishBillingCoverage(ctx, s.billingGate,
+		preflight.GetMetadata().GetTenant(), preflight.GetPublished(), clusterGateComponents(preflight))
+	if err != nil {
+		return nil, err
+	}
+	err = s.generic.CreateWithCandidatePreparation(ctx, request, &response, func(ctx context.Context,
+		current, candidate *privatev1.ClusterCatalogItem) error {
+		if err := s.prepareCatalogItemCandidate(ctx, current, candidate); err != nil {
+			return err
+		}
+		return verifyCatalogPublishBillingCoverage(s.billingGate, checkedFingerprint, checked,
+			candidate.GetMetadata().GetTenant(), candidate.GetPublished(), clusterGateComponents(candidate))
+	})
 	return
 }
 
 func (s *PrivateClusterCatalogItemsServer) Update(ctx context.Context,
 	request *privatev1.ClusterCatalogItemsUpdateRequest) (response *privatev1.ClusterCatalogItemsUpdateResponse, err error) {
-	err = s.generic.UpdateWithCandidatePreparation(ctx, request, &response, s.prepareCatalogItemCandidate)
+	currentSnapshot, preflight, err := mergeBillingGateUpdateCandidate(ctx, s.generic, request.GetObject(), request.GetUpdateMask())
+	if err != nil {
+		return nil, err
+	}
+	publishing := !currentSnapshot.GetPublished() && preflight.GetPublished()
+	if publishing {
+		if err := s.prepareBillingGateCandidate(ctx, preflight); err != nil {
+			return nil, err
+		}
+	}
+	checkedFingerprint, checked, err := checkCatalogPublishBillingCoverage(ctx, s.billingGate,
+		preflight.GetMetadata().GetTenant(), publishing, clusterGateComponents(preflight))
+	if err != nil {
+		return nil, err
+	}
+	err = s.generic.UpdateWithCandidatePreparation(ctx, request, &response, func(ctx context.Context,
+		current, candidate *privatev1.ClusterCatalogItem) error {
+		if err := s.prepareCatalogItemCandidate(ctx, current, candidate); err != nil {
+			return err
+		}
+		finalPublishing := !current.GetPublished() && candidate.GetPublished()
+		return verifyCatalogPublishBillingCoverage(s.billingGate, checkedFingerprint, checked,
+			candidate.GetMetadata().GetTenant(), finalPublishing, clusterGateComponents(candidate))
+	})
 	return
 }
 
-// prepareCatalogItemCandidate checks the Catalog Item that Create or Update would store.
-// GenericServer has assigned its tenant on Create or merged the update mask on Update, so
-// references are checked against that complete item. Recheck dependencies when an offering
-// changes or is published; descriptive edits and unpublishing need no new dependency lookup.
+// prepareCatalogItemCandidate validates and canonicalizes the references in the Catalog Item that Create or Update
+// would store. On Update, dependencies are rechecked when configuration changes or an unpublished item is published.
 func (s *PrivateClusterCatalogItemsServer) prepareCatalogItemCandidate(
 	ctx context.Context, current *privatev1.ClusterCatalogItem, candidate *privatev1.ClusterCatalogItem,
 ) error {
 	if candidate == nil {
 		return grpcstatus.Errorf(grpccodes.InvalidArgument, "catalog item is mandatory")
 	}
+	publishing := !current.GetPublished() && candidate.GetPublished()
 	if current != nil {
-		publishing := !current.GetPublished() && candidate.GetPublished()
 		configurationChanged := current.GetMetadata().GetTenant() != candidate.GetMetadata().GetTenant() ||
 			current.GetMetadata().GetProject() != candidate.GetMetadata().GetProject() ||
 			!proto.Equal(current.GetTemplate(), candidate.GetTemplate()) ||
@@ -243,6 +299,36 @@ func (s *PrivateClusterCatalogItemsServer) prepareCatalogItemCandidate(
 	}
 	if err := validateAndCanonicalizeClusterCatalogItemPolicies(ctx, candidate, s.bareMetalInstanceTypesDao, s.instanceTypesDao, s.clusterVersionsDao, s.secretsDao, s.subnetsDao, s.securityGroupsDao, s.addOnOperatorsDao); err != nil {
 		return err
+	}
+	return nil
+}
+
+func (s *PrivateClusterCatalogItemsServer) prepareBillingGateCandidate(
+	ctx context.Context, candidate *privatev1.ClusterCatalogItem,
+) error {
+	policy := candidate.GetFields().GetNodeSets()
+	if policy == nil {
+		return nil
+	}
+	var nodeSets map[string]*privatev1.ClusterCatalogNodeSet
+	switch {
+	case policy.HasLocked():
+		nodeSets = policy.GetLocked().GetItems()
+	case policy.HasEditable():
+		nodeSets = policy.GetEditable().GetDefaultValue().GetItems()
+	}
+	for _, key := range sortedNodeSetKeys(nodeSets) {
+		ref := nodeSets[key].GetBareMetal().GetInstanceType()
+		if ref == nil {
+			continue
+		}
+		name, err := billingGateReferenceName(ctx, s.bareMetalInstanceTypesDao,
+			catalogItemScope(candidate), ref, "bare metal instance type",
+			" in fields.node_sets."+key+".bare_metal.instance_type", grpccodes.InvalidArgument)
+		if err != nil {
+			return err
+		}
+		ref.SetName(name)
 	}
 	return nil
 }

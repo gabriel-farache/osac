@@ -47,7 +47,6 @@ type client struct {
 	breaker        *breaker // pricing/coverage only; see get and getDiscovery
 	attemptTimeout time.Duration
 	backoffBase    time.Duration
-	backoffMax     time.Duration
 }
 
 // newClient builds a client with the configured retry, breaker and trust settings and the default backoff.
@@ -66,7 +65,6 @@ func newClient(cfg billing.Config, logger *slog.Logger) *client {
 		breaker:        newBreaker(cfg.BreakerThreshold, cfg.BreakerWindow, cfg.BreakerOpen),
 		attemptTimeout: defaultAttemptTime,
 		backoffBase:    100 * time.Millisecond,
-		backoffMax:     time.Second,
 	}
 }
 
@@ -83,7 +81,7 @@ func (c *client) getDiscovery(ctx context.Context, op, path string, query url.Va
 }
 
 // do sends one request through breaker b, retrying retryable failures with
-// backoff up to the configured retry count. A definitive answer — success or a
+// backoff up to three times. A definitive answer — success or a
 // non-retryable error — resets the breaker; exhausted retries count as one
 // failure. Caller cancellation aborts without a verdict.
 func (c *client) do(ctx context.Context, b *breaker, op, path string, query url.Values, out any) error {
@@ -92,7 +90,8 @@ func (c *client) do(ctx context.Context, b *breaker, op, path string, query url.
 		return &billing.Error{Reason: billing.ReasonUnavailable, Op: op, Retryable: true}
 	}
 	var err *billing.Error
-	for attempt := 0; attempt <= c.cfg.RetryCount; attempt++ {
+	retries := min(max(c.cfg.RetryCount, 0), billing.MaxRetryCount)
+	for attempt := 0; attempt <= retries; attempt++ {
 		if attempt > 0 && !c.sleep(ctx, c.backoff(attempt)) {
 			b.abort(probe)
 			return ctxError(op, ctx)
@@ -256,11 +255,10 @@ func ctxError(op string, ctx context.Context) *billing.Error {
 	return &billing.Error{Reason: billing.ReasonUnavailable, Op: op}
 }
 
-// backoff is the exponential wait before retry number attempt, capped at
-// backoffMax.
+// backoff is the exponential wait before retry number attempt. At most three retries are configured, so the shift
+// stays bounded by the client's retry policy.
 func (c *client) backoff(attempt int) time.Duration {
-	// The retry count has no upper bound: clamping the shift keeps a large attempt from overflowing past the cap.
-	return min(c.backoffBase<<min(attempt-1, 30), c.backoffMax)
+	return c.backoffBase << (attempt - 1)
 }
 
 // sleep waits for d unless ctx is done first, reporting whether the wait

@@ -191,6 +191,7 @@ var _ = Describe("ExternalIPAttachment target lock ordering", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 		attachmentServer, err := NewPrivateExternalIPAttachmentsServer().

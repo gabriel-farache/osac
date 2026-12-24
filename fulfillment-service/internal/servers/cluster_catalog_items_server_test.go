@@ -34,17 +34,18 @@ import (
 var _ = Describe("Cluster catalog items server", func() {
 	Describe("Creation", func() {
 		It("Can be built if all the required parameters are set", func() {
-			server, err := NewClusterCatalogItemsServer().
+			server, err := NewClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetCatalogPricing(testCatalogPricing(nil, nil)).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			Expect(server).ToNot(BeNil())
 		})
 
 		It("Fails if logger is not set", func() {
-			server, err := NewClusterCatalogItemsServer().
+			server, err := NewClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
 				Build()
@@ -53,7 +54,7 @@ var _ = Describe("Cluster catalog items server", func() {
 		})
 
 		It("Fails if tenancy logic is not set", func() {
-			server, err := NewClusterCatalogItemsServer().
+			server, err := NewClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				Build()
@@ -68,10 +69,11 @@ var _ = Describe("Cluster catalog items server", func() {
 		BeforeEach(func() {
 			var err error
 
-			server, err = NewClusterCatalogItemsServer().
+			server, err = NewClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetCatalogPricing(testCatalogPricing(nil, nil)).
 				Build()
 			Expect(seedClusterCatalogItemTemplate(ctx, testTenant, "", "my-template-id")).To(Succeed())
 			Expect(err).ToNot(HaveOccurred())
@@ -490,7 +492,7 @@ var _ = Describe("Catalog publication and references", func() {
 		}.Build()).Do(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		dependency := dependencyResponse.GetObject()
-		server, err := NewClusterCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		server, err := NewClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(nil, nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 		request := publicv1.ClusterCatalogItemsCreateRequest_builder{Object: publicv1.ClusterCatalogItem_builder{
 			Metadata: publicv1.Metadata_builder{Name: "offering"}.Build(), Title: "Offering", Published: true,

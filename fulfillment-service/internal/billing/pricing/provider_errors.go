@@ -70,6 +70,9 @@ func classifyRateCardLookup(err error) (State, string) {
 	if errors.Is(err, billing.ErrRateCardNotFound) {
 		return StateGap, ReasonCoverageGap
 	}
+	if be, ok := errors.AsType[*billing.Error](err); ok && be.Reason == billing.ReasonCurrencyMismatch {
+		return StateGap, ReasonCurrencyMismatch
+	}
 	return classifyProviderError(err)
 }
 

@@ -134,6 +134,7 @@ var _ = Describe("Tenancy logic", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -208,6 +209,7 @@ var _ = Describe("Tenancy logic", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -274,6 +276,7 @@ var _ = Describe("Tenancy logic", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -341,6 +344,7 @@ var _ = Describe("Tenancy logic", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -405,6 +409,7 @@ var _ = Describe("Tenancy logic", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -479,6 +484,7 @@ var _ = Describe("Tenancy logic", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -555,6 +561,7 @@ var _ = Describe("Tenancy logic", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 
@@ -596,6 +603,7 @@ var _ = Describe("Tenancy logic", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).ToNot(HaveOccurred())
 

@@ -36,6 +36,7 @@ type ComputeInstancesServerBuilder struct {
 	logger             *slog.Logger
 	attributionLogic   auth.AttributionLogic
 	tenancyLogic       auth.TenancyLogic
+	billingGate        *BillingCoverageGate
 	metricsRegisterer  prometheus.Registerer
 	secretStore        vault.SecretStore
 	networkingSettings *NetworkingSettings
@@ -74,6 +75,11 @@ func (b *ComputeInstancesServerBuilder) SetTenancyLogic(value auth.TenancyLogic)
 	return b
 }
 
+func (b *ComputeInstancesServerBuilder) SetBillingCoverageGate(value *BillingCoverageGate) *ComputeInstancesServerBuilder {
+	b.billingGate = value
+	return b
+}
+
 // SetMetricsRegisterer sets the Prometheus registerer used to register the metrics for the underlying database
 // access objects. This is optional. If not set, no metrics will be recorded.
 func (b *ComputeInstancesServerBuilder) SetMetricsRegisterer(value prometheus.Registerer) *ComputeInstancesServerBuilder {
@@ -103,6 +109,10 @@ func (b *ComputeInstancesServerBuilder) Build() (result *ComputeInstancesServer,
 		err = errors.New("tenancy logic is mandatory")
 		return
 	}
+	if b.billingGate == nil {
+		err = errors.New("billing coverage gate is mandatory")
+		return
+	}
 
 	// Create the mappers:
 	inMapper, err := NewGenericMapper[*publicv1.ComputeInstance, *privatev1.ComputeInstance]().
@@ -125,6 +135,7 @@ func (b *ComputeInstancesServerBuilder) Build() (result *ComputeInstancesServer,
 		SetLogger(b.logger).
 		SetAttributionLogic(b.attributionLogic).
 		SetTenancyLogic(b.tenancyLogic).
+		SetBillingCoverageGate(b.billingGate).
 		SetMetricsRegisterer(b.metricsRegisterer).
 		SetSecretStore(b.secretStore).
 		SetFilterDesc((*publicv1.ComputeInstance)(nil).ProtoReflect().Descriptor()).

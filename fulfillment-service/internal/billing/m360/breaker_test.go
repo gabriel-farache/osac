@@ -16,10 +16,13 @@ package m360
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2/dsl/core"
 	. "github.com/onsi/gomega"
+
+	"github.com/osac-project/osac/fulfillment-service/internal/billing"
 )
 
 var _ = Describe("Pricing breaker", func() {
@@ -123,5 +126,51 @@ var _ = Describe("Pricing breaker", func() {
 		b.success(probe)
 		Expect(admits()).To(BeTrue())
 		Expect(admits()).To(BeTrue())
+	})
+
+	It("rejects concurrent pricing requests while the half-open probe is unresolved", func() {
+		var recovering atomic.Bool
+		var clock atomic.Int64
+		probeStarted := make(chan struct{}, 1)
+		releaseProbe := make(chan struct{})
+		released := false
+		fake := newFakeServer(func(w http.ResponseWriter, _ *http.Request) {
+			if recovering.Load() {
+				probeStarted <- struct{}{}
+				<-releaseProbe
+				_, _ = w.Write([]byte(`{}`))
+				return
+			}
+			w.WriteHeader(http.StatusInternalServerError)
+		})
+		defer fake.expectOnlyGET()
+		defer func() {
+			if !released {
+				close(releaseProbe)
+			}
+		}()
+
+		c := testClient(fake.URL)
+		start := time.Now()
+		clock.Store(start.UnixNano())
+		c.breaker.now = func() time.Time { return time.Unix(0, clock.Load()) }
+		for range 5 {
+			Expect(reasonOf(c.get(context.Background(), "op", "/x", nil, nil))).To(Equal(billing.ReasonUnavailable))
+		}
+
+		recovering.Store(true)
+		clock.Store(start.Add(31 * time.Second).UnixNano())
+		probeResult := make(chan error, 1)
+		go func() { probeResult <- c.get(context.Background(), "op", "/x", nil, &struct{}{}) }()
+		Eventually(probeStarted).Should(Receive())
+		requestsWithProbe := fake.hits.Load()
+
+		Expect(reasonOf(c.get(context.Background(), "op", "/x", nil, nil))).To(Equal(billing.ReasonUnavailable))
+		Expect(fake.hits.Load()).To(Equal(requestsWithProbe), "no second request may pass the half-open breaker")
+
+		close(releaseProbe)
+		released = true
+		Expect(<-probeResult).To(Succeed())
+		Expect(c.get(context.Background(), "op", "/x", nil, &struct{}{})).To(Succeed())
 	})
 })

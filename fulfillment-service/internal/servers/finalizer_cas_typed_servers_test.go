@@ -480,6 +480,7 @@ var _ = Describe("typed finalizer updates", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			t := finalizerCaseFor(privatev1.Clusters_ServiceDesc.ServiceName).
@@ -1017,7 +1018,8 @@ func publicFinalizerCases() []publicFinalizerCase {
 		{privatev1.ComputeInstances_ServiceDesc.ServiceName, func() publicFinalizerOps {
 			GinkgoHelper()
 			server, err := NewComputeInstancesServer().
-				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 			Expect(err).ToNot(HaveOccurred())
 			return newPublicFinalizerOps(
 				server.Get, server.Update, (*publicv1.ComputeInstancesGetResponse).GetObject,
@@ -1190,8 +1192,9 @@ func catalogItemFinalizerCases() []publicFinalizerCase {
 	return []publicFinalizerCase{
 		{privatev1.ComputeInstanceCatalogItems_ServiceDesc.ServiceName, func() publicFinalizerOps {
 			GinkgoHelper()
-			server, err := NewComputeInstanceCatalogItemsServer().
-				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
+				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+				SetCatalogPricing(testCatalogPricing(nil, nil)).Build()
 			Expect(err).ToNot(HaveOccurred())
 			return newPublicFinalizerOps(
 				server.Get, server.Update, (*publicv1.ComputeInstanceCatalogItemsGetResponse).GetObject,
@@ -1199,8 +1202,9 @@ func catalogItemFinalizerCases() []publicFinalizerCase {
 		}},
 		{privatev1.ClusterCatalogItems_ServiceDesc.ServiceName, func() publicFinalizerOps {
 			GinkgoHelper()
-			server, err := NewClusterCatalogItemsServer().
-				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+			server, err := NewClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
+				SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+				SetCatalogPricing(testCatalogPricing(nil, nil)).Build()
 			Expect(err).ToNot(HaveOccurred())
 			return newPublicFinalizerOps(
 				server.Get, server.Update, (*publicv1.ClusterCatalogItemsGetResponse).GetObject,
@@ -1232,7 +1236,8 @@ func newPublicVolumesOps() publicFinalizerOps {
 func newPublicClustersOps() publicFinalizerOps {
 	GinkgoHelper()
 	server, err := NewClustersServer().
-		SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+		SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 	Expect(err).ToNot(HaveOccurred())
 	return newPublicFinalizerOps(
 		server.Get, server.Update, (*publicv1.ClustersGetResponse).GetObject,

@@ -52,7 +52,8 @@ type computeImageRaceFixture struct {
 func newComputeImageRaceFixture() *computeImageRaceFixture {
 	network := seedReadyDefaultNetworking(testTenant, 0)
 	instances, err := NewPrivateComputeInstancesServer().SetLogger(logger).
-		SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		SetAttributionLogic(attribution).SetTenancyLogic(tenancy).
+		SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 	Expect(err).NotTo(HaveOccurred())
 	images, err := NewPrivateDiskImagesServer().SetLogger(logger).
 		SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
@@ -366,7 +367,7 @@ var _ = Describe("ComputeInstance DiskImage concurrency", func() {
 		fixture := newComputeImageRaceFixture()
 		const catalogTemplateID = "compute-image-race-catalog-template"
 		Expect(seedComputeCatalogItemTemplate(ctx, testTenant, "", catalogTemplateID)).To(Succeed())
-		catalog, err := NewPrivateComputeInstanceCatalogItemsServer().SetLogger(logger).
+		catalog, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).
 			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).NotTo(HaveOccurred())
 		commitImageRaceFixture()
@@ -451,7 +452,7 @@ var _ = Describe("ComputeInstance DiskImage concurrency", func() {
 		versions, err := NewPrivateClusterVersionsServer().SetLogger(logger).
 			SetAttributionLogic(attribution).SetTenancyLogic(sharedTenancy).Build()
 		Expect(err).NotTo(HaveOccurred())
-		catalog, err := NewPrivateClusterCatalogItemsServer().SetLogger(logger).
+		catalog, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).
 			SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).NotTo(HaveOccurred())
 		oldVersion, err := versions.Create(ctx, privatev1.ClusterVersionsCreateRequest_builder{

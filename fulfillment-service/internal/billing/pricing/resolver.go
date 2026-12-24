@@ -74,6 +74,31 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Result, error) {
 	return result, nil
 }
 
+// ResolveAvailability classifies and records a gate request, resolving rates fresh only when billing has a connected
+// active account. An account that is otherwise eligible but has no adapter is an outage. It accepts a request rather
+// than a Result so cached catalog quotes cannot satisfy a gate.
+func (r *Resolver) ResolveAvailability(ctx context.Context, status GateStatus, req Request) (Availability, error) {
+	if availability, done := classifyGateStatus(status); done {
+		RecordAvailability(status.ProviderKey, availability)
+		return availability, nil
+	}
+	if r == nil {
+		return Availability{}, fmt.Errorf("pricing: resolver is nil")
+	}
+	if r.adapter == nil {
+		availability := ClassifyAdapterUnavailable()
+		RecordAvailability(status.ProviderKey, availability)
+		return availability, nil
+	}
+	result, err := r.Resolve(ctx, req)
+	if err != nil {
+		return Availability{}, err
+	}
+	availability := ClassifyResult(result)
+	RecordAvailability(status.ProviderKey, availability)
+	return availability, nil
+}
+
 // resolveCurrency returns the single current rate-card currency all services share, so one request is priced in one
 // currency. It returns "" when any service's currency read fails, does not list exactly one current currency, or
 // disagrees with another service; the affected services record that in currencyOutcome.
@@ -99,7 +124,7 @@ func (r *Resolver) resolveCurrency(ctx context.Context, components []ComponentRe
 			continue
 		}
 		if len(currencies) != 1 {
-			res.currencyOutcome = readOutcome{failed: true, state: StateUnavailable, reason: ReasonCurrencyUnresolved}
+			res.currencyOutcome = readOutcome{failed: true, state: StateGap, reason: ReasonCurrencyUnresolved}
 			consistent = false
 			continue
 		}
@@ -124,20 +149,26 @@ func (r *Resolver) resolveCurrency(ctx context.Context, components []ComponentRe
 	return currency
 }
 
-// aggregate implements the precedence documented on the Aggregate type: UNAVAILABLE/AMBIGUOUS beats GAP
-// regardless of component order.
+// aggregate preserves a confirmed gap over provider failures, independent of component order.
 func aggregate(components []ComponentResult) Aggregate {
 	gapped := false
+	unavailable := false
 	for _, c := range components {
 		switch c.State {
 		case StateUnavailable, StateAmbiguous:
-			return AggregateUnavailable
+			unavailable = true
 		case StateGap:
+			gapped = true
+		case StateCovered:
+		default:
 			gapped = true
 		}
 	}
 	if gapped {
 		return AggregateGapped
+	}
+	if unavailable {
+		return AggregateUnavailable
 	}
 	return AggregateCurrent
 }
@@ -158,7 +189,7 @@ func (r *Resolver) resolveComponent(ctx context.Context, req Request, c Componen
 		return result
 	}
 	if req.Currency == "" {
-		result.State, result.Reason = StateUnavailable, ReasonCurrencyUnresolved
+		result.State, result.Reason = StateGap, ReasonCurrencyUnresolved
 		return result
 	}
 	attrID, attrMatch := attributeID(res.attrs, c.Dimension)
@@ -187,7 +218,7 @@ func (r *Resolver) resolveComponent(ctx context.Context, req Request, c Componen
 
 	amount, reason, ok := parseUnitRate(row)
 	if !ok {
-		result.State, result.Reason = StateUnavailable, reason
+		result.State, result.Reason = StateGap, reason
 		return result
 	}
 
@@ -264,7 +295,7 @@ func (r *Resolver) resolveCard(ctx context.Context, req Request, res *resolution
 		return res.card, res.cardOutcome
 	}
 	if !strings.EqualFold(card.Currency, req.Currency) {
-		res.cardOutcome = readOutcome{failed: true, state: StateUnavailable, reason: ReasonCurrencyMismatch}
+		res.cardOutcome = readOutcome{failed: true, state: StateGap, reason: ReasonCurrencyMismatch}
 		return res.card, res.cardOutcome
 	}
 	res.card = card

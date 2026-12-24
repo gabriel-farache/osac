@@ -48,6 +48,7 @@ type PrivateClustersServerBuilder struct {
 	logger                       *slog.Logger
 	attributionLogic             auth.AttributionLogic
 	tenancyLogic                 auth.TenancyLogic
+	billingGate                  *BillingCoverageGate
 	metricsRegisterer            prometheus.Registerer
 	filterDesc                   protoreflect.MessageDescriptor
 	addOnOperatorResolverFactory addOnOperatorResolverFactory
@@ -61,6 +62,7 @@ type PrivateClustersServer struct {
 	privatev1.UnimplementedClustersServer
 	logger                    *slog.Logger
 	tenancyLogic              auth.TenancyLogic
+	billingGate               *BillingCoverageGate
 	templatesDao              *dao.GenericDAO[*privatev1.ClusterTemplate]
 	catalogItemsDao           *dao.GenericDAO[*privatev1.ClusterCatalogItem]
 	clusterVersionsDao        *dao.GenericDAO[*privatev1.ClusterVersion]
@@ -110,6 +112,11 @@ func (b *PrivateClustersServerBuilder) SetTenancyLogic(value auth.TenancyLogic) 
 	return b
 }
 
+func (b *PrivateClustersServerBuilder) SetBillingCoverageGate(value *BillingCoverageGate) *PrivateClustersServerBuilder {
+	b.billingGate = value
+	return b
+}
+
 // SetMetricsRegisterer sets the Prometheus registerer used to register the metrics for the underlying database
 // access objects. This is optional. If not set, no metrics will be recorded.
 func (b *PrivateClustersServerBuilder) SetMetricsRegisterer(value prometheus.Registerer) *PrivateClustersServerBuilder {
@@ -147,6 +154,10 @@ func (b *PrivateClustersServerBuilder) Build() (result *PrivateClustersServer, e
 	}
 	if b.tenancyLogic == nil {
 		err = errors.New("tenancy logic is mandatory")
+		return
+	}
+	if b.billingGate == nil {
+		err = errors.New("billing coverage gate is mandatory")
 		return
 	}
 	networkClassesDao, err := newNetworkClassesDAO(b.logger, b.tenancyLogic, b.metricsRegisterer)
@@ -326,6 +337,7 @@ func (b *PrivateClustersServerBuilder) Build() (result *PrivateClustersServer, e
 	result = &PrivateClustersServer{
 		logger:                    b.logger,
 		tenancyLogic:              b.tenancyLogic,
+		billingGate:               b.billingGate,
 		templatesDao:              templatesDao,
 		catalogItemsDao:           catalogItemsDao,
 		bareMetalInstanceTypesDao: bareMetalInstanceTypesDao,
@@ -388,8 +400,38 @@ func (s *PrivateClustersServer) Create(ctx context.Context, request *privatev1.C
 	// the server-owned Cluster ID now so all transaction-owned records can use
 	// the same stable owner key.
 	request = prepareClusterCreateRequest(request)
+	preflight, err := s.generic.prepareForCreate(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	components, componentsKnown, err := s.billingGateCreateComponents(ctx, preflight)
+	if err != nil {
+		return nil, err
+	}
+	if componentsKnown && len(components) == 0 {
+		recordNoMeteredBillingComponents(ctx, s.logger)
+	}
+	checkedFingerprint, checked, err := checkResourceBillingCoverage(ctx, s.billingGate,
+		preflight.GetMetadata().GetTenant(), "", true, components)
+	if err != nil {
+		return nil, err
+	}
 	err = s.generic.CreateWithCandidatePreparation(ctx, request, &response, func(ctx context.Context, _ *privatev1.Cluster, candidate *privatev1.Cluster) error {
-		return s.prepareCreate(ctx, candidate)
+		if err := s.prepareCreate(ctx, candidate); err != nil {
+			return err
+		}
+		finalComponents, err := s.clusterBillingComponents(ctx, cloneMessage(candidate), true)
+		if err != nil {
+			if checked {
+				return billingCoverageInputsChangedError()
+			}
+			if billingCoverageConfiguredForTenant(s.billingGate, candidate.GetMetadata().GetTenant()) {
+				return clusterBillingDerivationError(candidate)
+			}
+			return nil
+		}
+		return verifyResourceBillingCoverage(s.billingGate, checkedFingerprint, checked,
+			candidate.GetMetadata().GetTenant(), true, finalComponents)
 	})
 	if err != nil {
 		return
@@ -607,6 +649,37 @@ func (s *PrivateClustersServer) Update(ctx context.Context,
 	if err = s.validateNoDuplicateConditions(request.GetObject()); err != nil {
 		return
 	}
+	currentSnapshot, preflight, err := mergeBillingGateUpdateCandidate(ctx, s.generic,
+		request.GetObject(), request.GetUpdateMask())
+	if err != nil {
+		return nil, err
+	}
+	if len(request.GetUpdateMask().GetPaths()) > 0 && s.isUpdatingOnlySizes(request.GetUpdateMask()) {
+		if err := s.prepareUpdatedClusterNodeSets(ctx, currentSnapshot, preflight, request.GetUpdateMask(), true); err != nil {
+			return nil, err
+		}
+	}
+	currentComponents, currentComponentsErr := s.clusterBillingComponents(ctx, currentSnapshot, true)
+	if currentComponentsErr != nil {
+		currentComponents = nil
+	}
+	preflightComponents, preflightComponentsErr := s.clusterBillingComponents(ctx, preflight, true)
+	if preflightComponentsErr != nil {
+		if billingCoverageConfiguredForTenant(s.billingGate, preflight.GetMetadata().GetTenant()) &&
+			!clusterBillingNodeSetsEqual(currentSnapshot.GetSpec().GetNodeSets(), preflight.GetSpec().GetNodeSets()) {
+			if _, err := clusterPriceComponents(preflight.GetSpec()); err != nil {
+				return nil, err
+			}
+			return nil, grpcstatus.Error(grpccodes.InvalidArgument, "cluster billing components could not be resolved")
+		}
+		preflightComponents = nil
+	}
+	preflightGateRequired := !billingComponentsEqual(currentComponents, preflightComponents)
+	checkedFingerprint, checked, err := checkResourceBillingCoverage(ctx, s.billingGate,
+		preflight.GetMetadata().GetTenant(), "", preflightGateRequired, preflightComponents)
+	if err != nil {
+		return nil, err
+	}
 	// Version validation canonicalizes selected references; keep the caller's request intact.
 	request = proto.Clone(request).(*privatev1.ClustersUpdateRequest)
 	resolvedTarget, err := s.validateClusterUpdateRequest(ctx, request)
@@ -624,6 +697,33 @@ func (s *PrivateClustersServer) Update(ctx context.Context,
 			return err
 		}
 		if err := s.prepareUpdatedCluster(ctx, current, candidate, request, resolvedTarget); err != nil {
+			return err
+		}
+		finalCurrentComponents, err := s.clusterBillingComponents(ctx, cloneMessage(current), true)
+		if err != nil {
+			if checked {
+				return billingCoverageInputsChangedError()
+			}
+			if billingCoverageConfiguredForTenant(s.billingGate, candidate.GetMetadata().GetTenant()) &&
+				!clusterBillingNodeSetsEqual(current.GetSpec().GetNodeSets(), candidate.GetSpec().GetNodeSets()) {
+				return clusterBillingDerivationError(current)
+			}
+			return nil
+		}
+		finalComponents, err := s.clusterBillingComponents(ctx, cloneMessage(candidate), true)
+		if err != nil {
+			if checked {
+				return billingCoverageInputsChangedError()
+			}
+			if billingCoverageConfiguredForTenant(s.billingGate, candidate.GetMetadata().GetTenant()) &&
+				!clusterBillingNodeSetsEqual(current.GetSpec().GetNodeSets(), candidate.GetSpec().GetNodeSets()) {
+				return clusterBillingDerivationError(candidate)
+			}
+			return nil
+		}
+		finalGateRequired := !billingComponentsEqual(finalCurrentComponents, finalComponents)
+		if err := verifyResourceBillingCoverage(s.billingGate, checkedFingerprint, checked,
+			candidate.GetMetadata().GetTenant(), finalGateRequired, finalComponents); err != nil {
 			return err
 		}
 		return warnOrRollback(ctx, s.logger,

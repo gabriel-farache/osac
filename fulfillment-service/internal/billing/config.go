@@ -74,10 +74,13 @@ func validBaseURL(raw string) bool {
 	return httpsOrigin.MatchString(raw) || httpLoopbackOrigin.MatchString(raw)
 }
 
+// MaxRetryCount caps retries after the initial provider request.
+const MaxRetryCount = 3
+
 // Defaults for the optional tuning settings. They mirror billing.tuning in the installer values and the retry policy
 // and advisory initial pricing-breaker thresholds of the design.
 const (
-	defaultRetryCount       = 3
+	defaultRetryCount       = MaxRetryCount
 	defaultBreakerThreshold = 5
 	defaultBreakerSeconds   = 30
 )
@@ -89,10 +92,10 @@ const (
 // yields a zero Config with no error.
 //
 // It validates every setting it reads: the base URL and the credential file must be present, each numeric setting
-// must parse and meet its minimum (a retry count may be zero, a breaker setting at least one), and the breaker window
-// and open seconds must fit in a time.Duration. Incomplete or invalid settings fail with NOT_CONFIGURED; an unreadable
-// or empty credential file, or a CA file without a certificate, fails with UNAVAILABLE. Errors never carry the
-// credential, path or URL.
+// must parse and meet its allowed range (zero through MaxRetryCount retries, at least one for breaker settings), and
+// the breaker window and open seconds must fit in a time.Duration. Incomplete or invalid settings fail with
+// NOT_CONFIGURED; an unreadable or empty credential file, or a CA file without a certificate, fails with UNAVAILABLE.
+// Errors never carry the credential, path or URL.
 func LoadConfig(lookup func(string) string, readFile func(string) ([]byte, error)) (Config, error) {
 	const op = "load config"
 	provider := lookup(FlagProvider)
@@ -110,7 +113,8 @@ func LoadConfig(lookup func(string) string, readFile func(string) ([]byte, error
 	// Not a policy limit: more seconds than a Duration holds would wrap negative and silently break the breaker.
 	const maxSeconds = math.MaxInt64 / int64(time.Second)
 	if provider != KeyM360 || cfg.BaseURL == "" || file == "" ||
-		!retriesOK || !thresholdOK || !windowOK || !openOK || int64(window) > maxSeconds || int64(open) > maxSeconds {
+		!retriesOK || retries > MaxRetryCount || !thresholdOK || !windowOK || !openOK ||
+		int64(window) > maxSeconds || int64(open) > maxSeconds {
 		return Config{}, &Error{Reason: ReasonNotConfigured, Op: op}
 	}
 	cfg.RetryCount, cfg.BreakerThreshold = retries, threshold

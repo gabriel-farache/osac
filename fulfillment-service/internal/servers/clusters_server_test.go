@@ -103,6 +103,7 @@ var _ = Describe("Clusters server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			Expect(server).ToNot(BeNil())
@@ -121,6 +122,7 @@ var _ = Describe("Clusters server", func() {
 			server, err := NewClustersServer().
 				SetLogger(logger).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).To(MatchError("attribution logic is mandatory"))
 			Expect(server).To(BeNil())
@@ -155,6 +157,7 @@ var _ = Describe("Clusters server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(buildErr).ToNot(HaveOccurred())
 			server = &publicClusterCreationFixture{ClustersServer: publicServer}
@@ -581,7 +584,8 @@ var _ = Describe("Clusters server", func() {
 				adminTenancy, err := auth.NewDefaultTenancyLogic().SetLogger(logger).Build()
 				Expect(err).ToNot(HaveOccurred())
 				publicServer, err := NewClustersServer().SetLogger(logger).
-					SetAttributionLogic(attribution).SetTenancyLogic(adminTenancy).Build()
+					SetAttributionLogic(attribution).SetTenancyLogic(adminTenancy).
+					SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 				Expect(err).ToNot(HaveOccurred())
 				seedClusterVersion(ctx, privatev1.ClusterVersion_builder{
 					Id:       "shared-version-id",
@@ -1736,7 +1740,7 @@ var _ = Describe("Clusters server", func() {
 		})
 
 		It("permits ordinary version updates after catalog item deletion", func() {
-			catalogs, err := NewPrivateClusterCatalogItemsServer().
+			catalogs, err := NewPrivateClusterCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
@@ -2771,6 +2775,7 @@ var _ = Describe("Clusters server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(buildErr).ToNot(HaveOccurred())
 			server = &publicClusterCreationFixture{ClustersServer: publicServer, singleNodeSet: true}

@@ -98,7 +98,7 @@ var _ = Describe("Resolver", func() {
 			}},
 		}
 		result := resolveOne(scenario, "USD", baseComponent())
-		Expect(result.State).To(Equal(pricing.StateUnavailable))
+		Expect(result.State).To(Equal(pricing.StateGap))
 		Expect(result.Reason).To(Equal(pricing.ReasonRateShapeUnsupported))
 	})
 
@@ -305,14 +305,14 @@ var _ = Describe("Resolver", func() {
 		}),
 	)
 
-	DescribeTable("unsupported rate shapes yield UNAVAILABLE, never a partial price",
+	DescribeTable("unsupported rate shapes yield a coverage gap, never a partial price",
 		func(method, unitRate string) {
 			scenario := baseScenario()
 			scenario.Services[0].Rates["USD"] = billingfake.RateCardSpec{
 				Rows: []billing.RateRow{{DimensionID: "dim-1", PriceMethod: method, UnitRate: unitRate}},
 			}
 			result := resolveOne(scenario, "USD", baseComponent())
-			Expect(result.State).To(Equal(pricing.StateUnavailable))
+			Expect(result.State).To(Equal(pricing.StateGap))
 			Expect(result.Reason).To(Equal(pricing.ReasonRateShapeUnsupported))
 			Expect(result.PerSecond.IsZero()).To(BeTrue())
 			Expect(result.Currency).To(BeEmpty())
@@ -331,8 +331,122 @@ var _ = Describe("Resolver", func() {
 			Rows:     []billing.RateRow{{DimensionID: "dim-1", PriceMethod: "QUANTITY", UnitRate: "0.25"}},
 		}
 		result := resolveOne(scenario, "USD", baseComponent())
-		Expect(result.State).To(Equal(pricing.StateUnavailable))
+		Expect(result.State).To(Equal(pricing.StateGap))
 		Expect(result.Reason).To(Equal(pricing.ReasonCurrencyMismatch))
+	})
+
+	It("classifies a provider-reported currency mismatch as a coverage gap", func() {
+		scenario := baseScenario()
+		scenario.Failures = map[string]billingfake.Failure{
+			"GetServiceRateCard": {Reason: billing.ReasonCurrencyMismatch},
+		}
+		result := resolveOne(scenario, "USD", baseComponent())
+		Expect(result.State).To(Equal(pricing.StateGap))
+		Expect(result.Reason).To(Equal(pricing.ReasonCurrencyMismatch))
+	})
+
+	It("discovers the single current rate-card currency when the account has none", func() {
+		fake := billingfake.New(baseScenario())
+		resolver := pricing.NewResolver(fake)
+		req := pricing.Request{Account: billing.NewAccountRef("acct-1"), Components: []pricing.ComponentRequest{baseComponent()}}
+		result, err := resolver.Resolve(ctx, req)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(result.Aggregate).To(Equal(pricing.AggregateCurrent))
+		Expect(result.Currency).To(Equal("USD"))
+		Expect(fake.Count("ListServiceRateCardCurrencies")).To(Equal(1))
+		Expect(fake.Count("GetServiceRateCard")).To(Equal(1))
+	})
+
+	It("does not discover currency when the account already has one", func() {
+		fake := billingfake.New(baseScenario())
+		result, err := pricing.NewResolver(fake).Resolve(ctx, pricing.Request{
+			Account: billing.NewAccountRef("acct-1"), Currency: "USD", Components: []pricing.ComponentRequest{baseComponent()},
+		})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(result.Currency).To(Equal("USD"))
+		Expect(fake.Count("ListServiceRateCardCurrencies")).To(BeZero())
+	})
+
+	It("does not guess when a service has several rate-card currencies", func() {
+		scenario := baseScenario()
+		scenario.Services[0].Rates["EUR"] = billingfake.RateCardSpec{
+			Rows: []billing.RateRow{{DimensionID: "dim-1", PriceMethod: "QUANTITY", UnitRate: "0.3"}},
+		}
+		fake := billingfake.New(scenario)
+		result, err := pricing.NewResolver(fake).Resolve(ctx, pricing.Request{
+			Account: billing.NewAccountRef("acct-1"), Components: []pricing.ComponentRequest{baseComponent()},
+		})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(result.Aggregate).To(Equal(pricing.AggregateGapped))
+		Expect(result.Components[0].State).To(Equal(pricing.StateGap))
+		Expect(result.Components[0].Reason).To(Equal(pricing.ReasonCurrencyUnresolved))
+		Expect(result.Components[0].PerSecond.IsZero()).To(BeTrue())
+		Expect(fake.Count("GetServiceRateCard")).To(BeZero())
+	})
+
+	It("does not combine different fallback currencies across component services", func() {
+		scenario := baseScenario()
+		scenario.Services = append(scenario.Services, billingfake.ServiceSpec{
+			ID: "svc-2", Name: "cluster", Attributes: []billing.PriceableAttribute{{ID: "dim-2", Name: "node_count"}},
+			Rates: map[string]billingfake.RateCardSpec{"EUR": {
+				Rows: []billing.RateRow{{DimensionID: "dim-2", PriceMethod: "QUANTITY", UnitRate: "0.5"}},
+			}},
+		})
+		fake := billingfake.New(scenario)
+		result, err := pricing.NewResolver(fake).Resolve(ctx, pricing.Request{
+			Account: billing.NewAccountRef("acct-1"),
+			Components: []pricing.ComponentRequest{
+				baseComponent(),
+				{Service: "cluster", Dimension: "node_count", Values: map[string]string{"node_count": "3"}},
+			},
+		})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(result.Aggregate).To(Equal(pricing.AggregateGapped))
+		Expect(result.Currency).To(BeEmpty())
+		Expect(result.Components).To(HaveLen(2))
+		for _, component := range result.Components {
+			Expect(component.State).To(Equal(pricing.StateGap))
+			Expect(component.Reason).To(Equal(pricing.ReasonCurrencyUnresolved))
+			Expect(component.PerSecond.IsZero()).To(BeTrue())
+		}
+		Expect(fake.Count("GetServiceRateCard")).To(BeZero())
+	})
+
+	It("uses one discovered currency for every service when all services agree", func() {
+		scenario := baseScenario()
+		scenario.Services = append(scenario.Services, billingfake.ServiceSpec{
+			ID: "svc-2", Name: "cluster", Attributes: []billing.PriceableAttribute{{ID: "dim-2", Name: "node_count"}},
+			Rates: map[string]billingfake.RateCardSpec{"USD": {
+				Rows: []billing.RateRow{{DimensionID: "dim-2", PriceMethod: "QUANTITY", UnitRate: "0.5"}},
+			}},
+		})
+		fake := billingfake.New(scenario)
+		result, err := pricing.NewResolver(fake).Resolve(ctx, pricing.Request{
+			Account: billing.NewAccountRef("acct-1"),
+			Components: []pricing.ComponentRequest{
+				baseComponent(),
+				{Service: "cluster", Dimension: "node_count", Values: map[string]string{"node_count": "3"}},
+			},
+		})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(result.Aggregate).To(Equal(pricing.AggregateCurrent))
+		Expect(result.Currency).To(Equal("USD"))
+		Expect(result.Components).To(HaveLen(2))
+		Expect(fake.Count("ListServiceRateCardCurrencies")).To(Equal(2))
+		Expect(fake.Count("GetServiceRateCard")).To(Equal(2))
+	})
+
+	It("reports an unresolved currency when a service has no current rate cards", func() {
+		scenario := baseScenario()
+		scenario.Services[0].Rates = map[string]billingfake.RateCardSpec{}
+		fake := billingfake.New(scenario)
+		result, err := pricing.NewResolver(fake).Resolve(ctx, pricing.Request{
+			Account: billing.NewAccountRef("acct-1"), Components: []pricing.ComponentRequest{baseComponent()},
+		})
+		Expect(err).ToNot(HaveOccurred())
+		Expect(result.Components[0].State).To(Equal(pricing.StateGap))
+		Expect(result.Components[0].Reason).To(Equal(pricing.ReasonCurrencyUnresolved))
+		Expect(fake.Count("GetServiceRateCard")).To(BeZero())
 	})
 
 	It("uses the single current rate-card currency when the request has no account currency", func() {
@@ -356,8 +470,8 @@ var _ = Describe("Resolver", func() {
 			Account: billing.NewAccountRef("acct-1"), Components: []pricing.ComponentRequest{baseComponent()},
 		})
 		Expect(err).ToNot(HaveOccurred())
-		Expect(result.Aggregate).To(Equal(pricing.AggregateUnavailable))
-		Expect(result.Components[0].State).To(Equal(pricing.StateUnavailable))
+		Expect(result.Aggregate).To(Equal(pricing.AggregateGapped))
+		Expect(result.Components[0].State).To(Equal(pricing.StateGap))
 		Expect(result.Components[0].Reason).To(Equal(pricing.ReasonCurrencyUnresolved))
 		Expect(fake.Count("GetServiceRateCard")).To(BeZero())
 	},
@@ -445,7 +559,7 @@ var _ = Describe("Resolver", func() {
 		Expect(result.Aggregate).To(Equal(pricing.AggregateGapped))
 	})
 
-	It("aggregates UNAVAILABLE even when another component is only a gap", func() {
+	It("aggregates GAPPED when a confirmed gap and an unavailable component coexist", func() {
 		scenario := baseScenario()
 		scenario.Failures = map[string]billingfake.Failure{
 			"GetServiceRateCard": {Reason: billing.ReasonTimeout, Retryable: true},
@@ -463,6 +577,6 @@ var _ = Describe("Resolver", func() {
 		Expect(result.Components[0].Reason).To(Equal(pricing.ReasonCoverageGap))
 		Expect(result.Components[1].State).To(Equal(pricing.StateUnavailable))
 		Expect(result.Components[1].Reason).To(Equal(string(billing.ReasonTimeout)))
-		Expect(result.Aggregate).To(Equal(pricing.AggregateUnavailable))
+		Expect(result.Aggregate).To(Equal(pricing.AggregateGapped))
 	})
 })

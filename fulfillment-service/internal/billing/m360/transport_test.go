@@ -66,7 +66,6 @@ func testClient(url string) *client {
 	c := newClient(billing.Config{BaseURL: url + "/api/v1/external", Credential: testToken, RetryCount: 3,
 		BreakerThreshold: 5, BreakerWindow: 30 * time.Second, BreakerOpen: 30 * time.Second}, logger)
 	c.backoffBase = time.Millisecond
-	c.backoffMax = 2 * time.Millisecond
 	return c
 }
 
@@ -134,6 +133,14 @@ var _ = Describe("M360 transport", func() {
 		c.cfg.RetryCount = 0
 		Expect(reasonOf(c.get(context.Background(), "op", "/x", nil, nil))).To(Equal(billing.ReasonUnavailable))
 		Expect(fake.hits.Load()).To(Equal(int32(1)))
+	})
+
+	It("caps a directly supplied retry count at three retries", func() {
+		fake = newFakeServer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
+		c := testClient(fake.URL)
+		c.cfg.RetryCount = 20
+		Expect(reasonOf(c.get(context.Background(), "op", "/x", nil, nil))).To(Equal(billing.ReasonUnavailable))
+		Expect(fake.hits.Load()).To(Equal(int32(4)))
 	})
 
 	It("times out a slow attempt and retries it", func() {
@@ -278,14 +285,11 @@ var _ = Describe("M360 transport", func() {
 })
 
 var _ = Describe("M360 backoff", func() {
-	It("doubles from 100ms up to the 1s cap and never overflows below it", func() {
+	It("doubles from 100ms for each of the three bounded retries", func() {
 		c := newClient(billing.Config{}, logger)
 		for attempt, want := range map[int]time.Duration{1: 100 * time.Millisecond, 2: 200 * time.Millisecond,
-			3: 400 * time.Millisecond, 4: 800 * time.Millisecond, 5: time.Second} {
+			3: 400 * time.Millisecond} {
 			Expect(c.backoff(attempt)).To(Equal(want), "attempt %d", attempt)
-		}
-		for _, attempt := range []int{38, 63, 64, 1000} {
-			Expect(c.backoff(attempt)).To(Equal(time.Second), "attempt %d", attempt)
 		}
 	})
 })

@@ -122,6 +122,7 @@ var _ = Describe("LoadConfig", func() {
 		Entry("missing credential file path", "billing-credential-file", ""),
 		Entry("negative retry count", "billing-retry-count", "-1"),
 		Entry("non-integer retry count", "billing-retry-count", "1.5"),
+		Entry("retry count greater than three", "billing-retry-count", "4"),
 		Entry("zero breaker threshold", "billing-pricing-breaker-failure-threshold", "0"),
 		Entry("negative breaker threshold", "billing-pricing-breaker-failure-threshold", "-5"),
 		Entry("non-integer breaker threshold", "billing-pricing-breaker-failure-threshold", "five"),

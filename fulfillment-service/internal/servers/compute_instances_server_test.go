@@ -185,6 +185,7 @@ var _ = Describe("Compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			Expect(server).ToNot(BeNil())
@@ -204,6 +205,7 @@ var _ = Describe("Compute instances server", func() {
 			server, err := NewComputeInstancesServer().
 				SetLogger(logger).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).To(MatchError("attribution logic is mandatory"))
 			Expect(server).To(BeNil())
@@ -232,6 +234,7 @@ var _ = Describe("Compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 
@@ -1245,6 +1248,7 @@ var _ = Describe("Compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(foreignTenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			_, err = foreignServer.Get(ctx, getRequest)
@@ -1263,6 +1267,7 @@ var _ = Describe("Compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(projectTenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			projectGetRequest := publicv1.ComputeInstancesGetRequest_builder{Id: projectInstance.GetObject().GetId()}.Build()
@@ -1477,6 +1482,7 @@ var _ = Describe("Compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 
@@ -1997,6 +2003,7 @@ var _ = Describe("Compute instances server", func() {
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetBillingCoverageGate(disabledBillingCoverageGate()).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			_, err = privateServer.Update(ctx, privatev1.ComputeInstancesUpdateRequest_builder{
@@ -2101,6 +2108,7 @@ var _ = Describe("Compute instances server", func() {
 					SetLogger(logger).
 					SetAttributionLogic(attribution).
 					SetTenancyLogic(tenancy).
+					SetBillingCoverageGate(disabledBillingCoverageGate()).
 					Build()
 				Expect(err).ToNot(HaveOccurred())
 
@@ -2987,7 +2995,7 @@ var _ = Describe("Catalog publication and references", func() {
 
 	DescribeTable("resolves same-name catalog creation sources in the requested tenant", func(shared bool) {
 		Expect(seedComputeCatalogItemTemplate(ctx, auth.SharedTenant, "", "source-template")).To(Succeed())
-		catalogs, err := NewPrivateComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		catalogs, err := NewPrivateComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
 		Expect(err).ToNot(HaveOccurred())
 		for _, tenant := range []string{testTenant, auth.SharedTenant} {
 			_, err = catalogs.Create(ctx, privatev1.ComputeInstanceCatalogItemsCreateRequest_builder{Object: privatev1.ComputeInstanceCatalogItem_builder{
@@ -2996,7 +3004,7 @@ var _ = Describe("Catalog publication and references", func() {
 			}.Build()}.Build())
 			Expect(err).ToNot(HaveOccurred())
 		}
-		server, err := NewComputeInstancesServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		server, err := NewComputeInstancesServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).SetBillingCoverageGate(disabledBillingCoverageGate()).Build()
 		Expect(err).ToNot(HaveOccurred())
 		request := publicv1.ComputeInstancesCreateRequest_builder{Object: publicv1.ComputeInstance_builder{
 			Metadata: publicv1.Metadata_builder{Name: "vm"}.Build(), Spec: publicv1.ComputeInstanceSpec_builder{

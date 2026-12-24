@@ -55,6 +55,7 @@ var _ = Describe("ComputeInstance SSH reference scope", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).NotTo(HaveOccurred())
 
@@ -108,6 +109,7 @@ var _ = Describe("ComputeInstance SSH reference scope", func() {
 			SetLogger(logger).
 			SetAttributionLogic(attribution).
 			SetTenancyLogic(tenancy).
+			SetBillingCoverageGate(disabledBillingCoverageGate()).
 			Build()
 		Expect(err).NotTo(HaveOccurred())
 

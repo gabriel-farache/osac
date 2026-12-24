@@ -23,6 +23,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/osac-project/osac/fulfillment-service/internal/billing"
+	"github.com/osac-project/osac/fulfillment-service/internal/billing/pricing"
 )
 
 // Stable reasons carried in the ErrorInfo detail of the provider-dependent billing failures.
@@ -32,7 +33,7 @@ const (
 
 	// billingProviderUnavailableReason reports that a provider is configured but unusable, for example because its
 	// credential Secret is unreadable.
-	billingProviderUnavailableReason = "BILLING_PROVIDER_UNAVAILABLE"
+	billingProviderUnavailableReason = pricing.ReasonProviderUnavailable
 
 	// billingAccountUnavailableReason reports that a tenant has no current CONNECTED assignment to an active billing
 	// account, so tenant-scoped billing reads fail instead of falling back to the global service rates.

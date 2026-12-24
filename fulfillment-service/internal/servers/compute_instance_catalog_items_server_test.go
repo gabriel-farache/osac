@@ -34,17 +34,18 @@ import (
 var _ = Describe("Compute instance catalog items server", func() {
 	Describe("Creation", func() {
 		It("Can be built if all the required parameters are set", func() {
-			server, err := NewComputeInstanceCatalogItemsServer().
+			server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetCatalogPricing(testCatalogPricing(nil, nil)).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			Expect(server).ToNot(BeNil())
 		})
 
 		It("Fails if logger is not set", func() {
-			server, err := NewComputeInstanceCatalogItemsServer().
+			server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
 				Build()
@@ -53,7 +54,7 @@ var _ = Describe("Compute instance catalog items server", func() {
 		})
 
 		It("Fails if tenancy logic is not set", func() {
-			server, err := NewComputeInstanceCatalogItemsServer().
+			server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				Build()
@@ -68,10 +69,11 @@ var _ = Describe("Compute instance catalog items server", func() {
 		BeforeEach(func() {
 			var err error
 
-			server, err = NewComputeInstanceCatalogItemsServer().
+			server, err = NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).
 				SetLogger(logger).
 				SetAttributionLogic(attribution).
 				SetTenancyLogic(tenancy).
+				SetCatalogPricing(testCatalogPricing(nil, nil)).
 				Build()
 			Expect(err).ToNot(HaveOccurred())
 			Expect(seedComputeCatalogItemTemplate(ctx, testTenant, "", "my-ci-template-id")).To(Succeed())
@@ -550,7 +552,7 @@ var _ = Describe("Catalog publication and references", func() {
 		}.Build()).Do(ctx)
 		Expect(err).ToNot(HaveOccurred())
 		dependency := dependencyResponse.GetObject()
-		server, err := NewComputeInstanceCatalogItemsServer().SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).Build()
+		server, err := NewComputeInstanceCatalogItemsServer().SetBillingCoverageGate(disabledBillingCoverageGate()).SetLogger(logger).SetAttributionLogic(attribution).SetTenancyLogic(tenancy).SetCatalogPricing(testCatalogPricing(nil, nil)).Build()
 		Expect(err).ToNot(HaveOccurred())
 		request := publicv1.ComputeInstanceCatalogItemsCreateRequest_builder{Object: publicv1.ComputeInstanceCatalogItem_builder{
 			Metadata: publicv1.Metadata_builder{Name: "offering"}.Build(), Title: "Offering", Published: true,
