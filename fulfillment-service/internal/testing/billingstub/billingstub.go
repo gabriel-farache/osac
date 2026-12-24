@@ -392,6 +392,7 @@ func (s *Stub) attributes(id string, query url.Values) (int, any) {
 	return paged(items, query)
 }
 
+// rateCardCurrencies answers the unwrapped, paged current-card collection.
 func (s *Stub) rateCardCurrencies(id string, query url.Values) (int, any) {
 	svc := s.service(id)
 	if svc == nil {
@@ -432,6 +433,10 @@ func (s *Stub) rateCard(id, currency string) (int, any) {
 	if !ok {
 		return http.StatusNotFound, nil
 	}
+	return http.StatusOK, wireRateCard(spec, currency)
+}
+
+func wireRateCard(spec billingfake.RateCardSpec, currency string) map[string]any {
 	if spec.Currency != "" {
 		currency = spec.Currency
 	}
@@ -444,7 +449,7 @@ func (s *Stub) rateCard(id, currency string) (int, any) {
 		rows = append(rows, map[string]any{"priceDimId": row.DimensionID, "priceMethod": row.PriceMethod,
 			"unitRate": unitRate(row.UnitRate), "attributeValues": values})
 	}
-	return http.StatusOK, map[string]any{"currency": currency, "rows": rows}
+	return map[string]any{"currency": currency, "rows": rows}
 }
 
 // unitRate keeps the provider's decimal text as a JSON number, exponent form included.
